@@ -15,7 +15,7 @@ posts[103].t.es = 'in-progress';
 posts[105].t.en = 'ate'; // link externo (ATE)
 posts[106].t.es = 'wpeditor'; // abre post-new.php
 const saved = {};
-const stats = { listingHits: 0, fail503Done: false, llmCalls: 0, llmFailDone: false, saves: 0 };
+const stats = { listingHits: 0, fail503Done: false, llmCalls: 0, llmFailDone: false, saves: 0, responseFormats: [] };
 
 const PER_PAGE = 3;
 
@@ -30,7 +30,7 @@ function listing(u) {
     const links = LANGS.map((l) => {
       const st = p.t[l];
       const ret = encodeURIComponent(u.pathname + u.search);
-      const te = `/wp-admin/admin.php?page=wpml-translation-management%2Fmenu%2Ftranslations-queue.php&trid=${id}&language_code=${l}&source_language_code=pt-br&return_url=${ret}`;
+      const te = `/wp-admin/admin.php?page=wpml-translation-management%2Fmenu%2Ftranslations-queue.php&lang=pt-br&trid=${id}&language_code=${l}&source_language_code=pt-br&return_url=${ret}`;
       if (st === 'done') return `<a href="/wp-admin/post.php?post=${id}9&action=edit&lang=${l}" class="js-wpml-translate-link"><i class="otgs-ico-edit js-otgs-popover-tooltip" title="Editar a tradução ${l}"></i></a>`;
       if (st === 'in-progress') return `<a href="${te}" class="js-wpml-translate-link"><i class="otgs-ico-in-progress" title="Tradução em andamento"></i></a>`;
       if (st === 'ate') return `<a href="http://localhost:${wpPort}/ate?trid=${id}&lang=${l}"><i class="otgs-ico-add" title="Adicionar tradução para ${l}"></i></a>`;
@@ -128,6 +128,12 @@ const llm = http.createServer((req, res) => {
     if (req.headers.authorization !== 'Bearer test-token') { res.writeHead(401); return res.end('bad token'); }
     if (!stats.llmFailDone) { stats.llmFailDone = true; res.writeHead(500); return res.end('boom'); }
     const body = JSON.parse(b);
+    const rf = body.response_format && body.response_format.type;
+    if (rf) stats.responseFormats.push(rf);
+    if (rf && rf !== 'json_schema' && rf !== 'text') { // igual ao LM Studio
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: "'response_format.type' must be 'json_schema' or 'text'" }));
+    }
     const user = body.messages[1].content;
     const arr = JSON.parse(user.slice(user.indexOf('[')));
     const target = /to (\w+)/.exec(user)[1];

@@ -132,8 +132,19 @@
             /* ignore */
           }
         }
-        const lang = (params.get('lang') || params.get('language_code') || params.get('target_lang') || params.get('lang_to') || headerLangs[i]?.code || `col${i}`).toLowerCase();
         const sourceLang = params.get('source_language_code') || params.get('source_lang') || params.get('lang_from') || null;
+        // Atenção: o WPML acrescenta `lang=<idioma do admin>` aos links do editor de tradução,
+        // então `lang` é a ÚLTIMA opção, e só vale se for diferente do idioma de origem/listagem.
+        const listLang = (qs.get('lang') || '').toLowerCase();
+        const langParam = (params.get('lang') || '').toLowerCase();
+        const lang = (
+          params.get('language_code') ||
+          params.get('target_lang') ||
+          params.get('lang_to') ||
+          headerLangs[i]?.code ||
+          (langParam && langParam !== listLang && langParam !== (sourceLang || '').toLowerCase() ? langParam : '') ||
+          `col${i}`
+        ).toLowerCase();
         items.push({
           key: `${postType}:${postId}:${lang}`,
           postId,
