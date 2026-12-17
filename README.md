@@ -48,6 +48,8 @@ Extensão do Chrome (Manifest V3) que percorre as listagens do `wp-admin` (posts
 - **Forçar modo JSON**: no formato OpenAI envia `response_format` do tipo `json_schema` (aceito por LM Studio, OpenAI, llama.cpp e vLLM). Se o servidor recusar, a extensão repete sem o modo JSON e o desliga até o service worker reiniciar.
 - A resposta pode ser um array JSON ou `{"translations": [...]}`. Blocos ```` ```json ```` e `<think>…</think>` (modelos de raciocínio) são removidos.
 - Se a quantidade de itens retornada não bater, o lote é repetido e depois dividido ao meio recursivamente até chegar a itens isolados.
+- **Campos grandes** (ex.: uma página Gutenberg inteira num campo só) são quebrados em pedaços de até "Lote: máx. caracteres", sempre em quebras de linha, fechamentos de bloco ou comentários do Gutenberg, nunca dentro de uma tag. Depois são remontados. Pedaços sem texto visível (imagem sem `alt`, comentários `<!-- wp:… -->`) não vão para a LLM. Se a resposta vier cortada pelo limite de tokens, o pedaço é dividido de novo.
+- Respostas com aspas sem escape dentro das strings (ex.: `<img src="...">` copiado cru) são consertadas quando o número de itens bate.
 - Espaços e quebras de linha do início e do fim de cada campo são preservados. Campos de **slug** passam por slugify. URLs, e-mails, números e shortcodes isolados não são enviados à LLM (dá para desligar isso).
 - O botão **Testar conexão** nas configurações faz uma chamada real com textos de exemplo.
 
