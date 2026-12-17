@@ -62,7 +62,9 @@ O tempo é dominado pela geração da LLM local. O que a extensão faz para redu
 - **Lotes em paralelo** (configuração "Lotes em paralelo"): só ajuda se o servidor atender requisições simultâneas, por exemplo o LM Studio com *Max Concurrent Predictions* maior que 1. Caso contrário, deixe em 1.
 
 Outros ajustes que costumam pesar mais:
-- Modelos de "raciocínio" (ex.: Qwen3, DeepSeek-R1) gastam muito tempo pensando. Desative o raciocínio (ex.: `/no_think` no prompt de sistema do Qwen3) ou use um modelo instruct.
+- **Modelos de "raciocínio"** (ex.: Gemma 4 com thinking, Qwen3, DeepSeek-R1) podem gastar milhares de tokens pensando antes de responder, ou nunca responder. Por padrão, a extensão pede ao servidor para não pensar (`chat_template_kwargs: {enable_thinking: false}` no formato OpenAI, `think: false` no Ollama). Nem todo servidor respeita isso: no LM Studio, desligue o raciocínio nas configurações do modelo. Se a resposta vier vazia mas o raciocínio listar as traduções no formato `N. "original" -> "tradução"` (comum no Gemma), a extensão as aproveita. Isso só acontece se todos os itens estiverem presentes e cada original citado for idêntico ao enviado; dá para desligar nas configurações. Se não der para aproveitar, o processo pausa com uma mensagem explicando, em vez de ficar repetindo. Mesmo aproveitando, cada chamada continua lenta: o ideal é desligar o raciocínio.
+- **Parâmetros extras**: um objeto JSON mesclado no corpo da requisição (ex.: `{"reasoning_effort": "none"}`), para opções específicas do seu servidor.
+- Aumente o tamanho do contexto do modelo no servidor: com 8k tokens, um lote grande mal cabe na resposta.
 - Um "Lote: máx. caracteres" maior gera menos chamadas, se o contexto do modelo aguentar.
 - Diminua a "Pausa entre ações".
 
@@ -87,7 +89,8 @@ Teste de ponta a ponta com Playwright: carrega a extensão no Chromium e roda um
 ```bash
 npm install
 npx playwright install chromium
-npm test
+npm test            # testes do cliente da LLM + ponta a ponta
+npm run test:unit   # só os testes do cliente da LLM (rápido, sem navegador)
 ```
 
 Cenários cobertos: 7 posts em 3 páginas, idiomas en/es, itens já traduzidos e em andamento, link para o ATE externo e link que abre o Gutenberg (ambos devem ser ignorados), um 503 na listagem, um erro 500 da LLM e pausar/retomar no meio do processo. Também são verificados os valores salvos: TinyMCE, slug, URL não enviada à LLM e o checkbox de concluído.

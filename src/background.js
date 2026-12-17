@@ -358,6 +358,17 @@ async function onEditorResult(msg, tabId) {
     if (t) s.itemErrors[t.key] = msg.error;
     s.target = null;
     s.phase = 'listing';
+    if (msg.pauseJob) {
+      // Problema de configuração da LLM: repetir não resolve. Pausa sem gastar a tentativa do item.
+      if (t && s.attempts[t.key]) s.attempts[t.key]--;
+      s.status = 'paused';
+      s.deadline = null;
+      s.lastError = msg.error;
+      s.message = `Pausado: ${msg.error}`;
+      chrome.alarms.clear('retry');
+      log(s, 'error', `Erro em "${t?.title}" → ${t?.lang} [${msg.stage}]: ${msg.error}`);
+      return;
+    }
     if (msg.retryable) {
       // Problema de infraestrutura: não "queima" a tentativa do item.
       if (t && s.attempts[t.key]) s.attempts[t.key]--;
@@ -499,7 +510,7 @@ async function handle(msg, sender) {
         }
         return { translations: out, fromMemory: texts.length - missIdx.length };
       } catch (e) {
-        return { error: e.message || String(e), retryable: !!e.retryable };
+        return { error: e.message || String(e), retryable: !!e.retryable, pauseJob: !!e.pauseJob };
       }
     }
     case 'tmStats':

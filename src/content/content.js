@@ -10,9 +10,10 @@
   const dbg = (...a) => console.debug(`[wpml-autotranslate +${Math.round(performance.now() - T0)}ms]`, ...a);
 
   class FlowError extends Error {
-    constructor(message, retryable = false) {
+    constructor(message, retryable = false, pauseJob = false) {
       super(message);
       this.retryable = retryable;
+      this.pauseJob = pauseJob;
     }
   }
 
@@ -461,7 +462,7 @@
         if (failure) return;
         if (!r) failure = new FlowError('Sem resposta do service worker da extensão.', true);
         else if (r.aborted) failure = Object.assign(new FlowError('Processo pausado.'), { aborted: true });
-        else if (r.error) failure = new FlowError(r.error, r.retryable);
+        else if (r.error) failure = new FlowError(r.error, r.retryable, r.pauseJob);
         else if (!Array.isArray(r.translations) || r.translations.length !== texts.length) {
           failure = new FlowError('Quantidade de traduções diferente da quantidade de campos.');
         }
@@ -541,7 +542,7 @@
       }
       const error = e?.message || String(e);
       showStatus(`erro na etapa "${stage}": ${error}`, 'error');
-      if (auto) await send({ type: 'editorResult', ok: false, error, retryable: !!e.retryable, stage, key: currentKey });
+      if (auto) await send({ type: 'editorResult', ok: false, error, retryable: !!e.retryable, pauseJob: !!e.pauseJob, stage, key: currentKey });
       return { ok: false, error, stage };
     } finally {
       if (hb) clearInterval(hb);
