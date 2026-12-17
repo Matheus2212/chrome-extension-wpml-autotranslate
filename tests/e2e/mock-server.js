@@ -15,7 +15,7 @@ posts[103].t.es = 'in-progress';
 posts[105].t.en = 'ate'; // link externo (ATE)
 posts[106].t.es = 'wpeditor'; // abre post-new.php
 const saved = {};
-const stats = { listingHits: 0, fail503Done: false, llmCalls: 0, llmFailDone: false, saves: 0, responseFormats: [] };
+const stats = { listingHits: 0, fail503Done: false, llmCalls: 0, llmFailDone: false, saves: 0, responseFormats: [], llmTexts: [], inFlight: 0, maxInFlight: 0 };
 
 const PER_PAGE = 3;
 
@@ -74,6 +74,9 @@ setTimeout(function(){
    '<div class="wpml-form-row"><label>Slug</label><input readonly class="original_value" value="post-em-portugues-${trid}"><input id="job_field_slug" class="translated_value" name="fields[URL][data]" value=""><div class="field_translation_complete"><label><input type="checkbox">Concluído</label></div></div>',
    '<div class="wpml-form-row"><label>Body</label><textarea readonly class="original_value">  <p>Conteúdo <strong>rico</strong> do ${p.title}.</p>\\n</textarea><textarea id="job_field_body" class="translated_value"></textarea><div class="field_translation_complete"><label><input type="checkbox">Concluído</label></div></div>',
    '<div class="wpml-form-row"><label>Link</label><input readonly class="original_value" value="https://alur.com.br"><input id="job_field_link" class="translated_value" value=""><div class="field_translation_complete"><label><input type="checkbox">Concluído</label></div></div>',
+   '<div class="wpml-form-row"><label>Categoria</label><input readonly class="original_value" value="Preenchimento"><input id="job_field_cat" class="translated_value" value=""><div class="field_translation_complete"><label><input type="checkbox">Concluído</label></div></div>',
+   '<div class="wpml-form-row"><label>Tag 1</label><input readonly class="original_value" value="ácido hialurônico"><input id="job_field_tag1" class="translated_value" value=""><div class="field_translation_complete"><label><input type="checkbox">Concluído</label></div></div>',
+   '<div class="wpml-form-row"><label>Tag 2</label><input readonly class="original_value" value="ácido hialurônico"><input id="job_field_tag2" class="translated_value" value=""><div class="field_translation_complete"><label><input type="checkbox">Concluído</label></div></div>',
    '<div class="wpml-form-row"><label>Vazio</label><input readonly class="original_value" value=""><input id="job_field_empty" class="translated_value" value=""><div class="field_translation_complete"><label><input type="checkbox">Concluído</label></div></div>',
    '<footer><label><input type="checkbox" class="js-translation-complete" disabled>Tradução concluída</label><span class="js-saving-message" style="display:none">Salvando…</span><button class="js-save-and-close">Salvar e fechar</button><button class="js-save">Salvar</button></footer>'
   ].join('');
@@ -139,8 +142,14 @@ const llm = http.createServer((req, res) => {
     const arr = JSON.parse(user.slice(user.indexOf('[')));
     const target = /to (\w+)/.exec(user)[1];
     const out = arr.map((t) => `[${target}] ${t.trim()}`);
+    arr.forEach((t) => stats.llmTexts.push(`${target}:${t}`));
+    stats.inFlight++;
+    stats.maxInFlight = Math.max(stats.maxInFlight, stats.inFlight);
+    setTimeout(() => { // simula o tempo de geração (permite medir paralelismo)
+    stats.inFlight--;
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ choices: [{ message: { content: '<think>hmm</think>\n```json\n' + JSON.stringify({ translations: out }) + '\n```' } }] }));
+    }, 300);
   });
 });
 

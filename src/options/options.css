@@ -18,3 +18,4 @@ button.primary { background: #2271b1; color: #fff; }
 #saved { color: #00a32a; }
 pre { white-space: pre-wrap; word-break: break-word; background: #f6f7f7; padding: 8px; font-size: 12px; max-height: 300px; overflow: auto; }
 pre:empty { display: none; }
+.hint { color: #646970; font-size: 12px; }

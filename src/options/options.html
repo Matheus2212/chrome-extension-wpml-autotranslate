@@ -36,6 +36,8 @@
       </div>
       <div class="grid3">
         <label>Repetições por lote <input name="llmRetries" type="number" min="0" /></label>
+        <label>Lotes em paralelo <input name="llmConcurrency" type="number" min="1" max="8" title="Só ajuda se o servidor atender requisições simultâneas (ex.: LM Studio com 'Max Concurrent Predictions' > 1). Senão, os lotes ficam na fila do servidor." /></label>
+        <label class="check"><input name="useTranslationMemory" type="checkbox" /> Memória de tradução (reaproveita textos já traduzidos)</label>
         <label class="check"><input name="jsonMode" type="checkbox" /> Forçar modo JSON (json_schema / format)</label>
         <label class="check"><input name="skipNonTranslatable" type="checkbox" /> Não enviar URLs, números, e-mails…</label>
       </div>
@@ -48,6 +50,8 @@
       <div class="buttons">
         <button type="button" id="btnTest">Testar conexão</button>
         <button type="button" id="btnResetPrompts">Restaurar prompts padrão</button>
+        <button type="button" id="btnClearTM">Limpar memória de tradução</button>
+        <span id="tmStats" class="hint"></span>
       </div>
       <pre id="testResult"></pre>
     </fieldset>

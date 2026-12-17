@@ -3,7 +3,7 @@
   "name": "WPML Auto Translate (LLM)",
   "version": "1.0.0",
   "description": "Percorre as listagens do wp-admin e cria as traduções faltantes do WPML usando o editor clássico e uma LLM (local ou remota).",
-  "permissions": ["storage", "tabs", "alarms", "webNavigation"],
+  "permissions": ["storage", "unlimitedStorage", "tabs", "alarms", "webNavigation"],
   "host_permissions": ["<all_urls>"],
   "background": {
     "service_worker": "src/background.js",

@@ -399,6 +399,82 @@
     throw new FlowError('Tempo esgotado aguardando o salvamento da tradução.');
   }
 
+  // Agrupa textos em lotes (mesma regra do cliente da LLM).
+  function makeBatches(texts, st) {
+    const maxChars = Math.max(200, Number(st.batchMaxChars) || 4000);
+    const maxItems = Math.max(1, Number(st.batchMaxItems) || 40);
+    const out = [];
+    let cur = [];
+    let chars = 0;
+    texts.forEach((t, i) => {
+      if (cur.length && (chars + t.length > maxChars || cur.length >= maxItems)) {
+        out.push(cur);
+        cur = [];
+        chars = 0;
+      }
+      cur.push(i);
+      chars += t.length;
+    });
+    if (cur.length) out.push(cur);
+    return out;
+  }
+
+  // Traduz e preenche lote a lote: textos repetidos vão uma vez só, o que já está
+  // na memória de tradução é preenchido na hora e cada lote é escrito assim que volta.
+  async function translateProgressively(todo, totalFields, target, st, auto) {
+    const groups = new Map(); // texto original -> campos
+    for (const f of todo) {
+      if (!groups.has(f.original)) groups.set(f.original, []);
+      groups.get(f.original).push(f);
+    }
+    const uniq = [...groups.keys()];
+    const route = { sourceLang: target.sourceLang, targetLang: target.lang, targetName: target.langName };
+    let filled = 0;
+    const fill = async (text, value) => {
+      for (const f of groups.get(text)) {
+        await setFieldValue(f, f.isSlug ? slugify(value) : value);
+        filled++;
+      }
+    };
+
+    const look = await send({ type: 'tmLookup', texts: uniq, ...route });
+    const hits = look?.hits || {};
+    for (const [i, v] of Object.entries(hits)) await fill(uniq[i], v);
+    const pending = uniq.filter((_, i) => !(i in hits));
+    dbg('campos', todo.length, 'únicos', uniq.length, 'da memória', Object.keys(hits).length, 'para a LLM', pending.length);
+
+    const batches = makeBatches(pending, st).map((idx) => idx.map((i) => pending[i]));
+    const concurrency = Math.max(1, Math.min(8, Number(st.llmConcurrency) || 1));
+    let done = 0;
+    let next = 0;
+    let failure = null;
+    const label = () =>
+      `traduzindo ${todo.length} de ${totalFields} campos (${target.sourceLang} → ${target.lang}): lote ${done}/${batches.length} pronto, ${filled} campos preenchidos` +
+      (Object.keys(hits).length ? `, ${Object.keys(hits).length} da memória` : '') + '…';
+    showStatus(label(), 'info', { timer: true });
+
+    const worker = async () => {
+      while (!failure && next < batches.length) {
+        const b = next++;
+        const texts = batches[b];
+        const r = await send({ type: 'llm', auto, texts, ...route, progress: { batch: done + 1, batches: batches.length, done: filled, total: todo.length } });
+        if (failure) return;
+        if (!r) failure = new FlowError('Sem resposta do service worker da extensão.', true);
+        else if (r.aborted) failure = Object.assign(new FlowError('Processo pausado.'), { aborted: true });
+        else if (r.error) failure = new FlowError(r.error, r.retryable);
+        else if (!Array.isArray(r.translations) || r.translations.length !== texts.length) {
+          failure = new FlowError('Quantidade de traduções diferente da quantidade de campos.');
+        }
+        if (failure) return;
+        for (let k = 0; k < texts.length; k++) await fill(texts[k], r.translations[k]);
+        done++;
+        showStatus(label(), 'info', { timer: true });
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(concurrency, batches.length) }, worker));
+    if (failure) throw failure;
+  }
+
   let running = false;
   async function runEditor(target, st, { auto }) {
     if (running) return { ok: false, error: 'Já existe uma tradução em andamento nesta página.' };
@@ -424,29 +500,7 @@
       if (todo.length) {
         stage = 'llm';
         dbg('etapa', stage);
-        showStatus(`traduzindo ${todo.length} de ${fields.length} campos (${target.sourceLang} → ${target.lang}) com a LLM…`, 'info', { timer: true });
-        const r = await send({
-          type: 'llm',
-          auto,
-          texts: todo.map((f) => f.original),
-          sourceLang: target.sourceLang,
-          targetLang: target.lang,
-          targetName: target.langName
-        });
-        if (!r) throw new FlowError('Sem resposta do service worker da extensão.', true);
-        if (r.aborted) return { ok: false, aborted: true };
-        if (r.error) throw new FlowError(r.error, r.retryable);
-        if (!Array.isArray(r.translations) || r.translations.length !== todo.length) {
-          throw new FlowError('Quantidade de traduções diferente da quantidade de campos.');
-        }
-        stage = 'fill';
-        showStatus('preenchendo os campos…');
-        dbg('etapa', stage);
-        for (let i = 0; i < todo.length; i++) {
-          let val = r.translations[i];
-          if (todo[i].isSlug) val = slugify(val);
-          await setFieldValue(todo[i], val);
-        }
+        await translateProgressively(todo, fields.length, target, st, auto);
         await sleep(500);
       }
 
@@ -481,6 +535,10 @@
       showStatus(`pronto: ${todo.length} campos traduzidos${auto && st.autoSave ? ', salvo' : ' — revise e salve'}.`, 'success');
       return { ok: true, fields: fields.length, translated: todo.length };
     } catch (e) {
+      if (e?.aborted) {
+        showStatus('processo pausado; o que já foi traduzido ficou nos campos.', 'error');
+        return { ok: false, aborted: true };
+      }
       const error = e?.message || String(e);
       showStatus(`erro na etapa "${stage}": ${error}`, 'error');
       if (auto) await send({ type: 'editorResult', ok: false, error, retryable: !!e.retryable, stage, key: currentKey });

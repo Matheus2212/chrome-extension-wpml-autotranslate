@@ -39,6 +39,8 @@ async function main() {
         llmUrl: `http://127.0.0.1:${port}/v1/chat/completions`,
         llmToken: 'test-token',
         jsonMode: true,
+        llmConcurrency: 2,
+        batchMaxItems: 2,
         actionDelayMs: 200,
         backoffBaseSec: 2,
         backoffMaxSec: 5,
@@ -103,6 +105,13 @@ async function main() {
     assert.equal(f.job_field_link, 'https://alur.com.br', 'URL não deveria ir para a LLM');
     assert.equal(f.job_field_empty, '', 'campo vazio continua vazio');
     assert.match(mock.saved['101:es'].fields.job_field_title, /^\[Spanish\]/);
+    assert.equal(f.job_field_cat, '[English] Preenchimento');
+    assert.equal(f.job_field_tag1, '[English] ácido hialurônico');
+    assert.equal(f.job_field_tag2, '[English] ácido hialurônico', 'texto repetido no mesmo post também é preenchido');
+    const sent = (t) => mock.stats.llmTexts.filter((x) => x === t).length;
+    assert.equal(sent('English:Preenchimento'), 1, 'memória de tradução: termo repetido entre posts vai uma vez à LLM');
+    assert.equal(sent('English:ácido hialurônico'), 1, 'texto repetido vai uma vez à LLM');
+    assert.ok(mock.stats.maxInFlight >= 2, `lotes em paralelo (máximo simultâneo: ${mock.stats.maxInFlight})`);
     assert.ok(s.log.every((e) => !/→ pt-br/.test(e.msg)), 'o destino não pode ser o idioma do admin (lang=pt-br)');
     assert.ok(mock.stats.responseFormats.length && mock.stats.responseFormats.every((t) => t === 'json_schema'), 'modo JSON deveria usar json_schema');
 
