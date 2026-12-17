@@ -32,6 +32,8 @@ export const DEFAULT_SETTINGS = {
   llmTimeoutSec: 240,
   llmConcurrency: 1, // lotes simultâneos (o servidor precisa aceitar requisições paralelas)
   useTranslationMemory: true,
+  disableReasoning: true, // pede ao servidor para não "pensar" (chat_template_kwargs / think:false)
+  extraBody: '', // JSON mesclado no corpo da requisição, ex.: {"reasoning_effort":"none"}
 
   // Idiomas
   languageNames: {

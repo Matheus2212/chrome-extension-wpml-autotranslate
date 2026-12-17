@@ -3,15 +3,18 @@
 import { fillTemplate } from './shared.js';
 
 export class LLMError extends Error {
-  constructor(message, { retryable = false, fatal = false } = {}) {
+  constructor(message, { retryable = false, fatal = false, pauseJob = false } = {}) {
     super(message);
     this.retryable = retryable; // falha de infraestrutura (rede, 5xx, timeout): não conta tentativa do item
     this.fatal = fatal; // não adianta repetir nem dividir o lote (ex.: 401)
+    this.pauseJob = pauseJob; // problema de configuração da LLM: pausar o processo inteiro
   }
 }
 
 // Se o servidor rejeitar o modo JSON, desliga até o service worker reiniciar.
 let jsonModeUnsupported = false;
+let noThinkUnsupported = false;
+let extraBodyUnsupported = false;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -136,7 +139,8 @@ function buildRequest(arr, opts) {
     if (st.llmModel) body.model = st.llmModel;
     if (maxTokens) body.options.num_predict = maxTokens;
     if (st.jsonMode) body.format = 'json';
-    return body;
+    if (st.disableReasoning && !noThinkUnsupported) body.think = false;
+    return withExtra(body, st);
   }
   if (st.llmMode === 'custom') {
     return {
@@ -169,6 +173,22 @@ function buildRequest(arr, opts) {
       }
     };
   }
+  if (st.disableReasoning && !noThinkUnsupported) {
+    // Desliga o "pensamento" em servidores que aceitam (llama.cpp, vLLM, SGLang…).
+    body.chat_template_kwargs = { enable_thinking: false };
+  }
+  return withExtra(body, st);
+}
+
+// Parâmetros extras definidos pelo usuário (JSON), mesclados no corpo da requisição.
+function withExtra(body, st) {
+  if (extraBodyUnsupported || !String(st.extraBody || '').trim()) return body;
+  try {
+    const extra = JSON.parse(st.extraBody);
+    if (extra && typeof extra === 'object' && !Array.isArray(extra)) return { ...body, ...extra };
+  } catch {
+    throw new LLMError('"Parâmetros extras" nas configurações não é um JSON válido.', { retryable: true, fatal: true, pauseJob: true });
+  }
   return body;
 }
 
@@ -200,6 +220,12 @@ async function requestOnce(arr, opts) {
       clearTimeout(timer);
       return requestOnce(arr, opts);
     }
+    if (!resp.ok && status === 400 && st.disableReasoning && !noThinkUnsupported && /chat_template_kwargs|enable_thinking|think/i.test(text)) {
+      noThinkUnsupported = true;
+      console.warn('[wpml-autotranslate] servidor rejeitou o parâmetro para desligar o raciocínio; repetindo sem ele:', text.slice(0, 200));
+      clearTimeout(timer);
+      return requestOnce(arr, opts);
+    }
     if (!resp.ok) {
       const auth = status === 401 || status === 403;
       const retryable = auth || status >= 500 || status === 429 || status === 408;
@@ -219,8 +245,34 @@ async function requestOnce(arr, opts) {
   } catch {
     /* resposta não-JSON: tratada abaixo */
   }
+  checkReasoningExhaustion(json);
   const content = json !== null ? extractContent(json) : text;
   return parseTranslations(content, arr.length);
+}
+
+// Modelo de "raciocínio" que gastou todos os tokens pensando e não respondeu nada.
+// Repetir ou dividir o lote não resolve: pausa o processo com uma explicação.
+function checkReasoningExhaustion(json) {
+  if (!json || typeof json !== 'object') return;
+  const choice = json.choices?.[0];
+  const msg = choice?.message || json.message || {};
+  const content = msg.content ?? choice?.text ?? json.response ?? '';
+  const reasoning = msg.reasoning_content || msg.reasoning || msg.thinking || '';
+  const finish = choice?.finish_reason || json.done_reason || '';
+  if (String(content).trim()) return;
+  const usage = json.usage || {};
+  const rTokens = usage.completion_tokens_details?.reasoning_tokens;
+  if (reasoning || finish === 'length') {
+    const detail = finish === 'length'
+      ? `bateu no limite de tokens${usage.total_tokens ? ` (${usage.total_tokens} no total${rTokens ? `, ${rTokens} só raciocinando` : ''})` : ''}`
+      : 'respondeu só com o raciocínio';
+    throw new LLMError(
+      `A LLM ${detail} e não devolveu a tradução. Desative o raciocínio/"thinking" do modelo ` +
+        '(no LM Studio, nas configurações do modelo) ou use um modelo sem raciocínio; aumente também o tamanho do contexto. ' +
+        'Depois clique em "Retomar".',
+      { retryable: true, fatal: true, pauseJob: true }
+    );
+  }
 }
 
 function extractContent(json) {

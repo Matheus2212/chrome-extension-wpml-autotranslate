@@ -28,6 +28,17 @@ function read() {
       } catch {
         throw new Error('“Nomes dos idiomas” não é um JSON válido.');
       }
+    } else if (el.name === 'extraBody') {
+      const v = el.value.trim();
+      if (v) {
+        try {
+          const o = JSON.parse(v);
+          if (!o || typeof o !== 'object' || Array.isArray(o)) throw new Error();
+        } catch {
+          throw new Error('“Parâmetros extras” precisa ser um objeto JSON, ex.: {"reasoning_effort": "none"}.');
+        }
+      }
+      s.extraBody = v;
     } else if (typeof def === 'number') s[el.name] = el.value === '' ? def : Number(el.value);
     else s[el.name] = el.value;
   }

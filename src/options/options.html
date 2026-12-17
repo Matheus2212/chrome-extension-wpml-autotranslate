@@ -38,9 +38,13 @@
         <label>Repetições por lote <input name="llmRetries" type="number" min="0" /></label>
         <label>Lotes em paralelo <input name="llmConcurrency" type="number" min="1" max="8" title="Só ajuda se o servidor atender requisições simultâneas (ex.: LM Studio com 'Max Concurrent Predictions' > 1). Senão, os lotes ficam na fila do servidor." /></label>
         <label class="check"><input name="useTranslationMemory" type="checkbox" /> Memória de tradução (reaproveita textos já traduzidos)</label>
+        <label class="check"><input name="disableReasoning" type="checkbox" /> Pedir para o modelo não "pensar" (raciocínio)</label>
         <label class="check"><input name="jsonMode" type="checkbox" /> Forçar modo JSON (json_schema / format)</label>
         <label class="check"><input name="skipNonTranslatable" type="checkbox" /> Não enviar URLs, números, e-mails…</label>
       </div>
+      <label>Parâmetros extras da requisição (JSON, opcional) <small>mesclados no corpo enviado; ex.: {"reasoning_effort": "none"} ou {"top_p": 0.9}</small>
+        <textarea name="extraBody" rows="2" class="mono" placeholder='{"reasoning_effort": "none"}'></textarea>
+      </label>
       <label>Prompt de sistema <small>placeholders: {source} {target} {source_code} {target_code} {count} {json}</small>
         <textarea name="systemPrompt" rows="10"></textarea>
       </label>

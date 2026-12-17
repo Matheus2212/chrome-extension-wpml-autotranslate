@@ -4,8 +4,9 @@
   "private": true,
   "description": "Chrome extension to automatically translate posts for WPML plugin",
   "scripts": {
-    "test": "node tests/e2e/run.test.js",
-    "mock": "node tests/e2e/mock-server.js"
+    "test": "node tests/unit/llm.test.mjs && node tests/e2e/run.test.js",
+    "mock": "node tests/e2e/mock-server.js",
+    "test:unit": "node tests/unit/llm.test.mjs"
   },
   "devDependencies": {
     "playwright": "^1.49.0"
