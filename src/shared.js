@@ -7,6 +7,7 @@ Rules:
 - Keep brand and product names (e.g. names with ® or ™) unchanged.
 - Keep line breaks and the overall formatting.
 - Never merge, split, reorder, add or drop items.
+- Inside the JSON strings, escape double quotes as \\" and line breaks as \\n (the output must be valid JSON).
 - Do not add explanations or comments.
 Answer ONLY with a valid JSON object in the form {"translations": ["...", "..."]} containing exactly {count} strings, in the same order as the input.`;
 

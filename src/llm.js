@@ -23,12 +23,60 @@ export function needsTranslation(text) {
   const t = String(text || '').trim();
   if (!t) return false;
   if (!/\p{L}/u.test(t)) return false; // sem nenhuma letra
+  if (/[<\[]/.test(t)) {
+    // HTML/shortcodes: só vale se sobrar texto visível ou atributos de texto (alt, title…).
+    const attrs = [...t.matchAll(/\b(?:alt|title|aria-label|placeholder)\s*=\s*("[^"]*"|'[^']*')/gi)].map((m) => m[1]).join(' ');
+    const visible = t
+      .replace(/<!--[\s\S]*?-->/g, ' ')
+      .replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, ' ')
+      .replace(/<[^>]*>/g, ' ')
+      .replace(/\[[^\]]*\]/g, ' ')
+      .replace(/&[a-z0-9#]+;/gi, ' ');
+    if (!/\p{L}/u.test(visible + ' ' + attrs)) return false;
+  }
   if (/^(https?:\/\/|www\.)\S+$/i.test(t)) return false;
   if (/^[\w.+-]+@[\w-]+\.[\w.-]+$/.test(t)) return false;
   if (/^#[0-9a-f]{3,8}$/i.test(t)) return false;
   if (/^\[[^\]]+\]$/.test(t)) return false; // shortcode isolado
   if (/^[\w-]+\.(jpe?g|png|gif|webp|svg|pdf|mp4|webm)$/i.test(t)) return false;
   return true;
+}
+
+// Divide um texto grande em pedaços cuja concatenação é exatamente o texto original.
+// Corta de preferência após quebras de linha, fechamento de blocos HTML ou comentários
+// do Gutenberg, nunca dentro de uma tag.
+export function splitText(text, maxLen) {
+  if (text.length <= maxLen) return [text];
+  const cuts = []; // [posição, prioridade]
+  let inTag = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '<') inTag = true;
+    else if (c === '>') {
+      inTag = false;
+      const before = text.slice(Math.max(0, i - 12), i + 1);
+      if (/(<\/(p|h[1-6]|li|ul|ol|div|figure|table|blockquote|section|tr)>|-->)$/i.test(before)) cuts.push([i + 1, 2]);
+    } else if (!inTag && c === '\n') cuts.push([i + 1, 3]);
+    else if (!inTag && (c === '.' || c === '!' || c === '?') && text[i + 1] === ' ') cuts.push([i + 2, 1]);
+  }
+  const pieces = [];
+  let start = 0;
+  while (text.length - start > maxLen) {
+    const inRange = cuts.filter(([p]) => p > start && p <= start + maxLen && p < text.length);
+    let cut;
+    if (inRange.length) {
+      const best = Math.max(...inRange.map(([, pr]) => pr));
+      cut = Math.max(...inRange.filter(([, pr]) => pr === best).map(([p]) => p));
+    } else {
+      const after = cuts.find(([p]) => p > start + maxLen && p < text.length);
+      if (!after) break;
+      cut = after[0];
+    }
+    pieces.push(text.slice(start, cut));
+    start = cut;
+  }
+  pieces.push(text.slice(start));
+  return pieces;
 }
 
 function makeBatches(indexes, texts, st) {
@@ -65,26 +113,38 @@ function keepOuterWhitespace(original, translated) {
 export async function translateTexts(texts, opts) {
   const st = opts.settings;
   const out = texts.slice();
-  const indexes = [];
+  const maxChars = Math.max(200, Number(st.batchMaxChars) || 4000);
+
+  // Unidades de tradução: textos inteiros ou pedaços de textos grandes (ex.: página Gutenberg).
+  const units = []; // { i, k, text }
+  const parts = new Map(); // i -> pedaços (traduzidos ou originais)
   texts.forEach((t, i) => {
     if (typeof t !== 'string' || !t.trim()) return;
     if (st.skipNonTranslatable && !needsTranslation(t)) return;
-    indexes.push(i);
+    const pieces = splitText(t, maxChars);
+    parts.set(i, pieces.slice());
+    pieces.forEach((piece, k) => {
+      if (!piece.trim() || (st.skipNonTranslatable && !needsTranslation(piece))) return;
+      units.push({ i, k, text: piece });
+    });
   });
 
-  const batches = makeBatches(indexes, texts, st);
+  const unitTexts = units.map((u) => u.text);
+  const batches = makeBatches(unitTexts.map((_, j) => j), unitTexts, st);
   let done = 0;
   for (let b = 0; b < batches.length; b++) {
     const batch = batches[b];
-    opts.onProgress?.({ done, total: indexes.length, batch: b + 1, batches: batches.length });
-    const res = await translateBatch(batch.map((i) => texts[i]), opts);
-    batch.forEach((i, k) => {
-      out[i] = keepOuterWhitespace(texts[i], res[k]);
+    opts.onProgress?.({ done, total: units.length, batch: b + 1, batches: batches.length });
+    const res = await translateBatch(batch.map((j) => unitTexts[j]), opts);
+    batch.forEach((j, x) => {
+      const u = units[j];
+      parts.get(u.i)[u.k] = keepOuterWhitespace(u.text, res[x]);
     });
     done += batch.length;
   }
-  opts.onProgress?.({ done, total: indexes.length, batch: batches.length, batches: batches.length });
-  return { translations: out, translatedCount: indexes.length, batches: batches.length };
+  for (const [i, pieces] of parts) out[i] = pieces.join('');
+  opts.onProgress?.({ done, total: units.length, batch: batches.length, batches: batches.length });
+  return { translations: out, translatedCount: parts.size, batches: batches.length };
 }
 
 async function translateBatch(arr, opts) {
@@ -102,6 +162,18 @@ async function translateBatch(arr, opts) {
       lastErr = e instanceof LLMError ? e : new LLMError(String(e?.message || e), { retryable: true });
       if (lastErr.fatal) throw lastErr;
       if (lastErr.retryable && attempt < retries) await sleep(3000 * (attempt + 1));
+    }
+  }
+  // Item único grande que volta quebrado (cortado ou com aspas sem escape): divide o texto.
+  if (arr.length === 1 && !lastErr.retryable && arr[0].length > 300) {
+    const pieces = splitText(arr[0], Math.ceil(arr[0].length / 2));
+    if (pieces.length > 1) {
+      const translated = [];
+      for (const piece of pieces) {
+        if (!piece.trim() || !needsTranslation(piece)) translated.push(piece);
+        else translated.push(keepOuterWhitespace(piece, (await translateBatch([piece], opts))[0]));
+      }
+      return [translated.join('')];
     }
   }
   // Lote com problema de formato: divide ao meio e tenta de novo (até itens isolados).
@@ -248,7 +320,16 @@ async function requestOnce(arr, opts) {
   const salvaged = checkReasoningExhaustion(json, arr, st);
   if (salvaged) return salvaged;
   const content = json !== null ? extractContent(json) : text;
-  return parseTranslations(content, arr.length);
+  const finish = json?.choices?.[0]?.finish_reason || json?.done_reason || '';
+  try {
+    return parseTranslations(content, arr.length);
+  } catch (e) {
+    if (finish === 'length') {
+      throw new LLMError('A resposta da LLM foi cortada pelo limite de tokens (o texto é grande demais para uma resposta). ' +
+        'Diminua "Lote: máx. caracteres" ou aumente o contexto/"Máx. tokens" do modelo.');
+    }
+    throw e;
+  }
 }
 
 // Modelo de "raciocínio" que gastou todos os tokens pensando e não respondeu nada.
@@ -350,6 +431,24 @@ function pickArray(v, n, depth = 0) {
   throw new Error('sem array');
 }
 
+// Lê `{"translations": ["...", "..."]}` mesmo quando há aspas sem escape dentro das strings.
+// Só aceita se o número de itens bater.
+export function repairUnescaped(s, n) {
+  const a = s.indexOf('[');
+  const b = s.lastIndexOf(']');
+  if (a === -1 || b <= a) return null;
+  const inner = s.slice(a + 1, b).trim();
+  if (!inner.startsWith('"') || !inner.endsWith('"')) return null;
+  const raw = n === 1 ? [inner.slice(1, -1)] : inner.slice(1, -1).split(/"\s*,\s*"/);
+  if (raw.length !== n) return null;
+  return raw.map((x) =>
+    x.replace(/\\(["\\/bfnrt]|u[0-9a-fA-F]{4})/g, (m, c) => {
+      if (c[0] === 'u') return String.fromCharCode(parseInt(c.slice(1), 16));
+      return { '"': '"', '\\': '\\', '/': '/', b: '\b', f: '\f', n: '\n', r: '\r', t: '\t' }[c];
+    })
+  );
+}
+
 export function parseTranslations(content, n) {
   if (content && typeof content === 'object') {
     try {
@@ -379,6 +478,9 @@ export function parseTranslations(content, n) {
       if (r) return r;
     }
   }
+  // Strings com aspas sem escape (ex.: <img src="..."> copiado cru dentro do JSON).
+  r = repairUnescaped(s, n);
+  if (r) return r;
   // Para um único item, aceita texto puro se não parecer JSON quebrado.
   if (n === 1 && s && !/^[[{]/.test(s)) return [s];
   throw new LLMError(`Resposta da LLM não é um JSON válido: ${s.slice(0, 200)}`);
