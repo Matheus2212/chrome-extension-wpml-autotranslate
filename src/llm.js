@@ -10,6 +10,9 @@ export class LLMError extends Error {
   }
 }
 
+// Se o servidor rejeitar o modo JSON, desliga até o service worker reiniciar.
+let jsonModeUnsupported = false;
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Textos que não precisam ir para a LLM (URL, e-mail, números, cores, shortcodes isolados...).
@@ -150,7 +153,22 @@ function buildRequest(arr, opts) {
   const body = { messages, temperature, stream: false };
   if (st.llmModel) body.model = st.llmModel;
   if (maxTokens) body.max_tokens = maxTokens;
-  if (st.jsonMode) body.response_format = { type: 'json_object' };
+  if (st.jsonMode && !jsonModeUnsupported) {
+    // json_schema é aceito por OpenAI, LM Studio, llama.cpp e vLLM (LM Studio rejeita json_object).
+    body.response_format = {
+      type: 'json_schema',
+      json_schema: {
+        name: 'translations',
+        strict: true,
+        schema: {
+          type: 'object',
+          properties: { translations: { type: 'array', items: { type: 'string' } } },
+          required: ['translations'],
+          additionalProperties: false
+        }
+      }
+    };
+  }
   return body;
 }
 
@@ -175,6 +193,13 @@ async function requestOnce(arr, opts) {
     });
     status = resp.status;
     text = await resp.text();
+    if (!resp.ok && status === 400 && st.jsonMode && !jsonModeUnsupported && /response_format|json_schema|json_object|format/i.test(text)) {
+      // Servidor não aceita o modo JSON: repete sem ele (o parsing tolerante dá conta da resposta).
+      jsonModeUnsupported = true;
+      console.warn('[wpml-autotranslate] servidor rejeitou o modo JSON; repetindo sem ele:', text.slice(0, 200));
+      clearTimeout(timer);
+      return requestOnce(arr, opts);
+    }
     if (!resp.ok) {
       const auth = status === 401 || status === 403;
       const retryable = auth || status >= 500 || status === 429 || status === 408;

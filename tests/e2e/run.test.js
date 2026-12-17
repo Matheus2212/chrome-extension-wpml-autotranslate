@@ -38,6 +38,7 @@ async function main() {
       settings: {
         llmUrl: `http://127.0.0.1:${port}/v1/chat/completions`,
         llmToken: 'test-token',
+        jsonMode: true,
         actionDelayMs: 200,
         backoffBaseSec: 2,
         backoffMaxSec: 5,
@@ -102,6 +103,8 @@ async function main() {
     assert.equal(f.job_field_link, 'https://alur.com.br', 'URL não deveria ir para a LLM');
     assert.equal(f.job_field_empty, '', 'campo vazio continua vazio');
     assert.match(mock.saved['101:es'].fields.job_field_title, /^\[Spanish\]/);
+    assert.ok(s.log.every((e) => !/→ pt-br/.test(e.msg)), 'o destino não pode ser o idioma do admin (lang=pt-br)');
+    assert.ok(mock.stats.responseFormats.length && mock.stats.responseFormats.every((t) => t === 'json_schema'), 'modo JSON deveria usar json_schema');
 
     console.log(`OK: ${s.stats.translated} traduções, ${Object.keys(s.skipped).length} ignorados, ${mock.stats.llmCalls} chamadas à LLM, ${Math.round((Date.now() - t0) / 1000)}s`);
   } finally {

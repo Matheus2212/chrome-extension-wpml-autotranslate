@@ -219,6 +219,11 @@ function onListing(s, st, msg) {
     if (!it.href || !statusEnabled(it.status, st)) continue;
     if (targets.length && !targets.includes(normLang(it.lang))) continue;
     if (s.skipped[it.key]) continue;
+    const src = it.sourceLang || L.listLang || st.defaultSourceLang;
+    if (normLang(it.lang) === normLang(src)) {
+      skipItem(s, it, `Idioma de destino detectado (${it.lang}) é igual ao de origem; verifique a coluna de idiomas desta listagem.`);
+      continue;
+    }
     const n = (s.attempts[it.key] || 0) + 1;
     if (n > st.maxAttemptsPerItem) {
       skipItem(s, it, s.itemErrors[it.key] || 'Número máximo de tentativas excedido');
@@ -228,7 +233,7 @@ function onListing(s, st, msg) {
     s.target = {
       ...it,
       attempt: n,
-      sourceLang: it.sourceLang || L.listLang || st.defaultSourceLang
+      sourceLang: src
     };
     s.phase = 'editing';
     s.llmProgress = null;

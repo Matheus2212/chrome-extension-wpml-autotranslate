@@ -45,6 +45,7 @@ Extensão do Chrome (Manifest V3) que percorre as listagens do `wp-admin` (posts
 | Personalizado | sua API | `POST {source_lang, target_lang, source_lang_name, target_lang_name, texts: [...], system_prompt, model}` e espera um array, ou `{translations: [...]}` |
 
 - **Token**: vai no header configurável (padrão `Authorization: Bearer <token>`). Se a sua API usar `X-API-Key`, troque o header e deixe o prefixo vazio.
+- **Forçar modo JSON**: no formato OpenAI envia `response_format` do tipo `json_schema` (aceito por LM Studio, OpenAI, llama.cpp e vLLM). Se o servidor recusar, a extensão repete sem o modo JSON e o desliga até o service worker reiniciar.
 - A resposta pode ser um array JSON ou `{"translations": [...]}`. Blocos ```` ```json ```` e `<think>…</think>` (modelos de raciocínio) são removidos.
 - Se a quantidade de itens retornada não bater, o lote é repetido e depois dividido ao meio recursivamente até chegar a itens isolados.
 - Espaços e quebras de linha do início e do fim de cada campo são preservados. Campos de **slug** passam por slugify. URLs, e-mails, números e shortcodes isolados não são enviados à LLM (dá para desligar isso).
