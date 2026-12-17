@@ -1,0 +1,35 @@
+* { box-sizing: border-box; }
+body { width: 460px; margin: 0; font: 13px/1.4 -apple-system, "Segoe UI", Roboto, sans-serif; color: #1d2327; background: #f6f7f7; }
+header { display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: #1d2327; color: #fff; }
+header a { margin-left: auto; color: #72aee6; text-decoration: none; font-size: 12px; }
+section { padding: 10px 12px; border-bottom: 1px solid #dcdcde; background: #fff; }
+h3 { margin: 0 0 6px; font-size: 13px; }
+h3 small { font-weight: normal; color: #646970; }
+.badge { padding: 2px 8px; border-radius: 10px; font-size: 11px; background: #646970; color: #fff; text-transform: uppercase; }
+.badge.running { background: #2271b1; }
+.badge.waiting_retry { background: #dba617; color: #1d2327; }
+.badge.paused { background: #d63638; }
+.badge.done { background: #00a32a; }
+.message { margin-bottom: 6px; color: #8a2424; font-weight: 600; }
+.message:empty { display: none; }
+dl { display: grid; grid-template-columns: 78px 1fr; gap: 2px 8px; margin: 0 0 8px; }
+dt { color: #646970; }
+dd { margin: 0; word-break: break-all; }
+.stats { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.buttons, .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+button { padding: 5px 10px; border: 1px solid #2271b1; border-radius: 3px; background: #f6f7f7; color: #2271b1; cursor: pointer; font-size: 12px; }
+button.primary { background: #2271b1; color: #fff; }
+button.danger { border-color: #d63638; color: #d63638; }
+button:disabled { opacity: .4; cursor: default; }
+textarea { width: 100%; font: 12px monospace; margin-bottom: 6px; }
+input { font-size: 12px; }
+.hint { color: #646970; font-size: 11px; margin: 6px 0 0; }
+details { margin-bottom: 6px; }
+summary { cursor: pointer; font-weight: 600; }
+ul { list-style: none; padding: 0; margin: 6px 0; max-height: 220px; overflow: auto; font-size: 11px; }
+#log li { padding: 2px 0; border-bottom: 1px dotted #eee; }
+#log .error { color: #b32d2e; }
+#log .warn { color: #996800; }
+#log .success { color: #007017; }
+#log time { color: #8c8f94; margin-right: 4px; }
+#skippedList li { padding: 3px 0; border-bottom: 1px dotted #eee; }
