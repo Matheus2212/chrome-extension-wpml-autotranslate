@@ -1,2 +1,95 @@
 # chrome-extension-wpml-autotranslate
-Chrome extension to automatically translate posts for WPML plugin
+
+Extensão do Chrome (Manifest V3) que percorre as listagens do `wp-admin` (posts, páginas e qualquer post type) e cria as traduções faltantes do **WPML** usando o **editor de tradução clássico** (que roda dentro do próprio site, sem passar pelo servidor do WPML) e uma **LLM local ou remota** configurável (URL + token).
+
+## Como funciona
+
+1. Você abre uma listagem, por exemplo `…/wp-admin/edit.php?post_type=page` (de preferência filtrada pelo idioma de origem, ex.: **PT**), e clica em **Iniciar** no popup. Dá para enfileirar várias listagens, uma por linha.
+2. Em cada linha da tabela, a extensão lê a coluna de idiomas do WPML (os ícones de bandeira) e encontra a primeira tradução pendente:
+   - `+` → tradução faltante (padrão: processa)
+   - engrenagem → tradução em andamento (padrão: processa)
+   - atualizar → tradução desatualizada (padrão: **não** processa; dá para ativar)
+   - lápis → concluída (ignora)
+3. Ela abre o link do editor clássico, lê todos os `input.original_value, textarea.original_value`, envia os textos para a LLM (em lotes, como array JSON) e escreve o resultado nos `translated_value` correspondentes. Campos TinyMCE são preenchidos com `tinymce.get(id).setContent()`.
+4. Marca `.field_translation_complete input` e o checkbox geral **Tradução concluída**, clica em **Salvar e fechar** e confirma o salvamento (pelo AJAX do WPML ou pelo indicador "Salvando…").
+5. Volta para a mesma página da listagem, procura de novo na mesma linha o próximo idioma pendente, depois passa para a linha seguinte. No fim da página, segue a paginação (`a.next-page`). No fim da listagem, passa para a próxima URL da fila.
+
+É basicamente o seu script de console automatizado, com a etapa de copiar e colar na LLM substituída por uma chamada HTTP.
+
+## Retomada e instabilidade
+
+- Todo o estado (fila, página atual, item atual, tentativas, ignorados, log) fica salvo em `chrome.storage.local` a cada passo. Se o navegador fechar, o service worker reiniciar ou a aba for fechada, o processo vira **pausado** e o botão **Retomar** continua da página da listagem onde parou.
+- **Site lento ou fora do ar** (erro de rede, 5xx, página de erro, Cloudflare, timeout): nova tentativa com backoff exponencial (15s, 30s, 60s… até 10 min). Depois de N falhas seguidas (padrão 8), o processo pausa e espera você clicar em **Retomar**.
+- **LLM fora do ar / timeout / HTTP 5xx / 429**: mesmo comportamento, e isso **não** gasta as tentativas do item.
+- **Sessão expirada** (caiu no `wp-login.php`): pausa. Faça login na aba e clique em **Retomar**.
+- **Problemas do próprio item** (a LLM devolveu um JSON inválido mesmo depois de dividir o lote, o editor não carregou, o link abre o Gutenberg ou o ATE externo): o item é tentado até **N vezes** (padrão 2) e depois vai para a lista de **Ignorados**, sem travar o restante. Dá para limpar essa lista no popup.
+- Ao retomar, a listagem é relida do começo da página. Linhas já traduzidas mostram o lápis e são puladas naturalmente.
+
+## Instalação
+
+1. `chrome://extensions` → ative o **Modo do desenvolvedor**.
+2. **Carregar sem compactação** → selecione a pasta deste repositório.
+3. Abra as **Configurações** da extensão (ícone → ⚙) e configure a LLM.
+
+### Requisitos no WordPress
+
+- WPML → Configurações → **Editor de tradução**: selecione o **Editor de tradução clássico** (o ATE abre em domínio externo e é ignorado).
+- O usuário logado precisa poder traduzir (admin ou tradutor com os pares de idiomas).
+
+## Configuração da LLM
+
+| Formato | URL típica | Observação |
+|---|---|---|
+| Compatível com OpenAI | `http://localhost:1234/v1/chat/completions` (LM Studio), `http://localhost:8080/v1/chat/completions` (llama.cpp), `http://localhost:11434/v1/chat/completions` (Ollama) | Envia `messages` e lê `choices[0].message.content` |
+| Ollama nativo | `http://localhost:11434/api/chat` | Lê `message.content` |
+| Personalizado | sua API | `POST {source_lang, target_lang, source_lang_name, target_lang_name, texts: [...], system_prompt, model}` e espera um array, ou `{translations: [...]}` |
+
+- **Token**: vai no header configurável (padrão `Authorization: Bearer <token>`). Se a sua API usar `X-API-Key`, troque o header e deixe o prefixo vazio.
+- A resposta pode ser um array JSON ou `{"translations": [...]}`. Blocos ```` ```json ```` e `<think>…</think>` (modelos de raciocínio) são removidos.
+- Se a quantidade de itens retornada não bater, o lote é repetido e depois dividido ao meio recursivamente até chegar a itens isolados.
+- Espaços e quebras de linha do início e do fim de cada campo são preservados. Campos de **slug** passam por slugify. URLs, e-mails, números e shortcodes isolados não são enviados à LLM (dá para desligar isso).
+- O botão **Testar conexão** nas configurações faz uma chamada real com textos de exemplo.
+
+Os prompts são editáveis e aceitam os placeholders `{source}`, `{target}`, `{source_code}`, `{target_code}`, `{count}` e `{json}`. Os nomes de idioma enviados à LLM vêm do mapa *código → nome* nas configurações (ex.: `"pt-br": "Brazilian Portuguese"`).
+
+## Popup
+
+- Status, listagem, página, item atual e progresso dos lotes da LLM.
+- **Pausar / Retomar / Tentar agora / Encerrar**.
+- Fila de listagens, com o botão **+ Aba atual**.
+- Com um editor de tradução aberto na aba: **Traduzir esta página (sem salvar)**, útil para testar o prompt/modelo.
+- Lista de ignorados (com o motivo) e log.
+
+## Dicas
+
+- Deixe a aba do processo **visível** (de preferência numa janela só para ela). O Chrome reduz muito a velocidade dos timers de abas em segundo plano.
+- Para revisar antes de salvar, desmarque **Salvar automaticamente**: a extensão preenche, pausa, você revisa e salva, e depois clica em **Retomar**.
+- Se o seu WPML usar outros seletores para os botões, ajuste em **Seletores do editor (avançado)**.
+
+## Testes
+
+Teste de ponta a ponta com Playwright: carrega a extensão no Chromium e roda um processo completo contra um WordPress/WPML simulado (listagem paginada, editor clássico renderizado via JS, TinyMCE e jQuery falsos) e uma LLM falsa compatível com OpenAI.
+
+```bash
+npm install
+npx playwright install chromium
+npm test
+```
+
+Cenários cobertos: 7 posts em 3 páginas, idiomas en/es, itens já traduzidos e em andamento, link para o ATE externo e link que abre o Gutenberg (ambos devem ser ignorados), um 503 na listagem, um erro 500 da LLM e pausar/retomar no meio do processo. Também são verificados os valores salvos: TinyMCE, slug, URL não enviada à LLM e o checkbox de concluído.
+
+Variáveis: `WP_PORT` / `LLM_PORT` (padrão 8080/8081), `HEADED=1` para ver o navegador, `VERBOSE=1` para imprimir o log. `npm run mock` sobe só o mock, para testar a extensão manualmente em `http://127.0.0.1:8080/wp-admin/edit.php`.
+
+## Estrutura
+
+```
+manifest.json
+src/background.js       orquestrador (máquina de estados, retomada, backoff, watchdog)
+src/llm.js              cliente da LLM (lotes, validação, parsing tolerante)
+src/shared.js           configurações padrão
+src/content/content.js  leitura da listagem + automação do editor clássico
+src/content/bridge.js   roda no contexto da página (TinyMCE / jQuery)
+src/popup/              interface do ícone
+src/options/            configurações
+tests/e2e/              mock do WordPress/WPML/LLM e teste de ponta a ponta
+```

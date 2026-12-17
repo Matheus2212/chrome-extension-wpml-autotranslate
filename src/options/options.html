@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="pt-br">
+<head>
+  <meta charset="utf-8" />
+  <title>WPML Auto Translate — Configurações</title>
+  <link rel="stylesheet" href="options.css" />
+</head>
+<body>
+  <main>
+    <h1>WPML Auto Translate — Configurações</h1>
+
+    <fieldset>
+      <legend>LLM</legend>
+      <label>Formato da API
+        <select name="llmMode">
+          <option value="openai">Compatível com OpenAI (/v1/chat/completions) — LM Studio, llama.cpp, vLLM, Ollama /v1…</option>
+          <option value="ollama">Ollama nativo (/api/chat)</option>
+          <option value="custom">Personalizado (envia {texts:[…]} e espera um array)</option>
+        </select>
+      </label>
+      <label>URL de destino <input name="llmUrl" type="url" placeholder="http://localhost:1234/v1/chat/completions" /></label>
+      <div class="grid3">
+        <label>Token <input name="llmToken" type="password" autocomplete="off" /></label>
+        <label>Header do token <input name="authHeader" placeholder="Authorization" /></label>
+        <label>Prefixo <input name="authPrefix" placeholder="Bearer " /></label>
+      </div>
+      <div class="grid3">
+        <label>Modelo <input name="llmModel" placeholder="ex.: qwen2.5-14b-instruct" /></label>
+        <label>Temperatura <input name="temperature" type="number" step="0.05" min="0" max="2" /></label>
+        <label>Máx. tokens (0 = padrão) <input name="maxTokens" type="number" min="0" /></label>
+      </div>
+      <div class="grid3">
+        <label>Lote: máx. caracteres <input name="batchMaxChars" type="number" min="200" /></label>
+        <label>Lote: máx. itens <input name="batchMaxItems" type="number" min="1" /></label>
+        <label>Timeout por chamada (s) <input name="llmTimeoutSec" type="number" min="10" /></label>
+      </div>
+      <div class="grid3">
+        <label>Repetições por lote <input name="llmRetries" type="number" min="0" /></label>
+        <label class="check"><input name="jsonMode" type="checkbox" /> Forçar modo JSON (response_format / format)</label>
+        <label class="check"><input name="skipNonTranslatable" type="checkbox" /> Não enviar URLs, números, e-mails…</label>
+      </div>
+      <label>Prompt de sistema <small>placeholders: {source} {target} {source_code} {target_code} {count} {json}</small>
+        <textarea name="systemPrompt" rows="10"></textarea>
+      </label>
+      <label>Mensagem do usuário
+        <textarea name="userPrompt" rows="3"></textarea>
+      </label>
+      <div class="buttons">
+        <button type="button" id="btnTest">Testar conexão</button>
+        <button type="button" id="btnResetPrompts">Restaurar prompts padrão</button>
+      </div>
+      <pre id="testResult"></pre>
+    </fieldset>
+
+    <fieldset>
+      <legend>Idiomas</legend>
+      <div class="grid3">
+        <label>Idioma de origem padrão <input name="defaultSourceLang" placeholder="pt-br" /></label>
+        <label>Traduzir apenas para <input name="targetLangs" placeholder="en, es (vazio = todos)" /></label>
+      </div>
+      <label>Nomes dos idiomas enviados à LLM (JSON: código → nome)
+        <textarea name="languageNames" rows="6" class="mono"></textarea>
+      </label>
+    </fieldset>
+
+    <fieldset>
+      <legend>O que processar</legend>
+      <label class="check"><input name="processMissing" type="checkbox" /> Traduções faltantes (ícone “+”)</label>
+      <label class="check"><input name="processInProgress" type="checkbox" /> Traduções em andamento (ícone de engrenagem)</label>
+      <label class="check"><input name="processNeedsUpdate" type="checkbox" /> Traduções desatualizadas (ícone de atualizar)</label>
+      <label class="check"><input name="onlyUnfinishedFields" type="checkbox" /> No editor, traduzir só campos ainda não marcados como concluídos</label>
+      <label class="check"><input name="autoMarkComplete" type="checkbox" /> Marcar campos e tradução como concluídos</label>
+      <label class="check"><input name="autoSave" type="checkbox" /> Salvar automaticamente (desmarcado = pausa para revisão manual a cada item)</label>
+    </fieldset>
+
+    <fieldset>
+      <legend>Estabilidade / retomada</legend>
+      <div class="grid3">
+        <label>Pausa entre ações (ms) <input name="actionDelayMs" type="number" min="0" /></label>
+        <label>Timeout de página (s) <input name="pageTimeoutSec" type="number" min="10" /></label>
+        <label>Timeout carregar editor (s) <input name="editorLoadTimeoutSec" type="number" min="5" /></label>
+        <label>Timeout salvar (s) <input name="saveTimeoutSec" type="number" min="5" /></label>
+        <label>Falhas seguidas até pausar <input name="maxRetries" type="number" min="0" /></label>
+        <label>Tentativas por item <input name="maxAttemptsPerItem" type="number" min="1" /></label>
+        <label>Backoff inicial (s) <input name="backoffBaseSec" type="number" min="1" /></label>
+        <label>Backoff máximo (s) <input name="backoffMaxSec" type="number" min="1" /></label>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Seletores do editor (avançado)</legend>
+      <div class="grid3">
+        <label>Botão “Salvar e fechar” <input name="saveButtonSelector" class="mono" /></label>
+        <label>Botão “Salvar” (alternativo) <input name="saveFallbackSelector" class="mono" /></label>
+      </div>
+    </fieldset>
+
+    <div class="buttons sticky">
+      <button type="button" id="btnSave" class="primary">Salvar</button>
+      <button type="button" id="btnDefaults">Restaurar padrões</button>
+      <span id="saved"></span>
+    </div>
+  </main>
+  <script type="module" src="options.js"></script>
+</body>
+</html>

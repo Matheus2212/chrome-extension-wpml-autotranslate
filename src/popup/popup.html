@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="pt-br">
+<head>
+  <meta charset="utf-8" />
+  <title>WPML Auto Translate</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header>
+    <strong>WPML Auto Translate</strong>
+    <span id="status" class="badge">—</span>
+    <a href="#" id="openOptions" title="Configurações">⚙ Configurações</a>
+  </header>
+
+  <section id="statusBox">
+    <div id="message" class="message"></div>
+    <dl>
+      <dt>Listagem</dt><dd id="list">—</dd>
+      <dt>Página</dt><dd id="page">—</dd>
+      <dt>Item atual</dt><dd id="target">—</dd>
+      <dt>LLM</dt><dd id="llm">—</dd>
+    </dl>
+    <div class="stats">
+      <span>✅ <b id="sTranslated">0</b> traduzidos</span>
+      <span>⏭ <b id="sSkipped">0</b> ignorados</span>
+      <span>❌ <b id="sFailed">0</b> falhas</span>
+      <span>📄 <b id="sPages">0</b> páginas</span>
+    </div>
+    <div class="buttons">
+      <button id="btnPause">Pausar</button>
+      <button id="btnResume" class="primary">Retomar</button>
+      <button id="btnRetryNow">Tentar agora</button>
+      <button id="btnStop" class="danger">Encerrar</button>
+    </div>
+  </section>
+
+  <section>
+    <h3>Fila de listagens <small>(uma URL por linha)</small></h3>
+    <textarea id="queue" rows="4" placeholder="https://site.com.br/wp-admin/edit.php?post_type=page"></textarea>
+    <div class="buttons">
+      <button id="btnAddCurrent">+ Aba atual</button>
+      <button id="btnStart" class="primary">Iniciar do zero</button>
+    </div>
+    <p class="hint">Use a listagem filtrada pelo idioma de origem (ex.: “PT”). O processo roda na aba atual (se for do mesmo site) — mantenha-a visível em uma janela própria para evitar a lentidão de abas em segundo plano.</p>
+  </section>
+
+  <section id="manualBox" hidden>
+    <h3>Editor de tradução aberto</h3>
+    <div class="row">
+      <label>Origem <input id="mSource" size="6" /></label>
+      <label>Destino <input id="mTarget" size="6" /></label>
+      <button id="btnManual" class="primary">Traduzir esta página (sem salvar)</button>
+    </div>
+    <div id="manualResult" class="hint"></div>
+  </section>
+
+  <section>
+    <details id="skippedBox">
+      <summary>Ignorados (<span id="skippedCount">0</span>)</summary>
+      <ul id="skippedList"></ul>
+      <button id="btnClearSkipped">Limpar ignorados e tentativas</button>
+    </details>
+    <details open>
+      <summary>Log</summary>
+      <ul id="log"></ul>
+      <button id="btnClearLog">Limpar log</button>
+    </details>
+  </section>
+
+  <script type="module" src="popup.js"></script>
+</body>
+</html>
