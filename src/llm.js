@@ -233,7 +233,16 @@ async function requestOnce(arr, opts) {
     }
   } catch (e) {
     if (e instanceof LLMError) throw e;
-    if (e?.name === 'AbortError') throw new LLMError(`Timeout de ${timeoutMs / 1000}s aguardando a LLM.`, { retryable: true });
+    if (e?.name === 'AbortError') {
+      // Repetir a mesma chamada lenta só multiplica a espera (3 × timeout): pausa logo.
+      // Causa comum: modelo de raciocínio gerando milhares de tokens antes de responder.
+      throw new LLMError(
+        `A LLM não respondeu em ${timeoutMs / 1000}s. Se o modelo "pensa" antes de responder (ex.: Gemma 4, Qwen3), ` +
+          'desative o raciocínio nas configurações do modelo (no LM Studio); senão, aumente o "Timeout por chamada" ' +
+          'ou diminua o tamanho do lote nas configurações da extensão. Depois clique em "Retomar".',
+        { retryable: true, fatal: true, pauseJob: true }
+      );
+    }
     throw new LLMError(`Falha de conexão com a LLM (${st.llmUrl}): ${e?.message || e}`, { retryable: true });
   } finally {
     clearTimeout(timer);

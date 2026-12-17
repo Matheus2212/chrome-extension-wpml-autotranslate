@@ -157,4 +157,20 @@ await test('resposta cortada (length) com conteúdo parcial: divide o lote', asy
   assert.deepEqual(r.translations, ['EN:A1', 'EN:B2']);
 });
 
+await test('timeout: pausa na primeira vez, sem repetir nem dividir o lote', async () => {
+  const pending = [];
+  handler = (body, res) => pending.push(res); // nunca responde
+  const t0 = Date.now();
+  await assert.rejects(translateTexts(['Olá', 'Mundo'], opts({ llmTimeoutSec: 10, llmRetries: 2 })), (e) => {
+    assert.ok(e instanceof LLMError);
+    assert.equal(e.pauseJob, true);
+    assert.equal(e.retryable, true);
+    assert.match(e.message, /não respondeu em 10s/);
+    return true;
+  });
+  assert.equal(requests.length, 1, `esperava 1 requisição, houve ${requests.length}`);
+  assert.ok(Date.now() - t0 < 15000, 'demorou mais que um timeout');
+  pending.forEach((r) => r.destroy());
+});
+
 server.close();
