@@ -1,7 +1,7 @@
 // Testes do cliente da LLM contra um servidor HTTP local (sem navegador).
 import http from 'node:http';
 import assert from 'node:assert/strict';
-import { translateTexts, LLMError, extractFromReasoning } from '../../src/llm.js';
+import { translateTexts, LLMError, extractFromReasoning, splitText, needsTranslation, repairUnescaped, parseTranslations } from '../../src/llm.js';
 import { mergeSettings } from '../../src/shared.js';
 
 const PORT = Number(process.env.UNIT_LLM_PORT || 18190);
@@ -171,6 +171,75 @@ await test('timeout: pausa na primeira vez, sem repetir nem dividir o lote', asy
   assert.equal(requests.length, 1, `esperava 1 requisição, houve ${requests.length}`);
   assert.ok(Date.now() - t0 < 15000, 'demorou mais que um timeout');
   pending.forEach((r) => r.destroy());
+});
+
+// Página Gutenberg num campo só (como "Page Builder Page 22848: Gutenberg").
+const GUTENBERG = [
+  '<!-- wp:paragraph -->',
+  '<p>Explore todos os aspectos da <b>Intradermoterapia</b> com nosso guia! Se você busca aprimorar seus conhecimentos sobre esse procedimento estético, está no lugar certo.</p>',
+  '<!-- /wp:paragraph -->',
+  '<p>Neste guia você vai aprender tudo sobre <b>Intradermoterapia</b>, desde sua definição até suas indicações, técnicas de aplicação, cuidados e ativos utilizados.</p>',
+  '<h2>O que é a Intradermoterapia?</h2>',
+  '<figure class="wp-block-image"><img',
+  '    src="https://alur.com.br/wp-content/uploads/2023/01/intradermo.jpg"',
+  '    class="wp-image-123" width="800"></figure>',
+  '<figure><img src="https://alur.com.br/wp-content/uploads/b.jpg" alt="Aplicação de intradermoterapia"></figure>',
+  '<p>A intradermoterapia é uma técnica de aplicação de ativos diretamente na derme. Ela é usada em diversos tratamentos estéticos. O profissional deve conhecer bem a anatomia.</p>'
+].join('\n') + '\n';
+
+await test('splitText: concatenação idêntica, sem cortar dentro de tags', async () => {
+  for (const max of [120, 200, 300, 1000]) {
+    const pieces = splitText(GUTENBERG, max);
+    assert.equal(pieces.join(''), GUTENBERG, `max=${max}`);
+    for (const p of pieces) {
+      const opens = (p.match(/</g) || []).length;
+      const closes = (p.match(/>/g) || []).length;
+      assert.equal(opens, closes, `pedaço com tag cortada (max=${max}): ${JSON.stringify(p.slice(0, 80))}`);
+    }
+  }
+  assert.ok(splitText(GUTENBERG, 200).length > 3);
+});
+
+await test('needsTranslation: ignora HTML sem texto visível, mas considera alt', async () => {
+  assert.equal(needsTranslation('<!-- wp:paragraph -->'), false);
+  assert.equal(needsTranslation('<figure class="wp-block-image"><img\n src="https://x/y.jpg" class="wp-image-1"></figure>'), false);
+  assert.equal(needsTranslation('<figure><img src="b.jpg" alt="Aplicação"></figure>'), true);
+  assert.equal(needsTranslation('<p>Olá</p>'), true);
+  assert.equal(needsTranslation('[contact-form-7 id="12"]'), false);
+});
+
+await test('repara JSON com aspas sem escape (1 e 2 itens)', async () => {
+  assert.deepEqual(repairUnescaped('{"translations": ["<img src="a.jpg"> Hola\\nmundo"]}', 1), ['<img src="a.jpg"> Hola\nmundo']);
+  assert.deepEqual(parseTranslations('{"translations": ["<a href="x">uno</a>", "dos \\"tres\\""]}', 2), ['<a href="x">uno</a>', 'dos "tres"']);
+  assert.equal(repairUnescaped('{"translations": ["a", "b"]}', 3), null);
+});
+
+await test('campo Gutenberg grande: traduz em pedaços, pula pedaços sem texto e remonta', async () => {
+  handler = echo;
+  const r = await translateTexts([GUTENBERG], opts({ batchMaxChars: 300, batchMaxItems: 40 }));
+  const out = r.translations[0];
+  const sent = requests.flatMap((b) => { const u = b.messages[1].content; return JSON.parse(u.slice(u.indexOf('['))); });
+  assert.ok(sent.every((t) => t.length <= 400), 'pedaços enviados deveriam ser pequenos');
+  assert.ok(!sent.some((t) => /^\s*<!-- \/?wp:paragraph -->\s*$/.test(t)), 'comentário do Gutenberg sozinho não vai para a LLM');
+  assert.ok(sent.every((t) => needsTranslation(t)), 'nenhum pedaço só de marcação (imagem sem alt, comentário) vai para a LLM');
+  assert.ok(sent.some((t) => t.includes('alt="Aplicação')), 'imagem com alt vai para a LLM');
+  assert.ok(out.includes('<figure class="wp-block-image"><img\n    src="https://alur.com.br/wp-content/uploads/2023/01/intradermo.jpg"'), 'tag multi-linha preservada');
+  assert.equal(out.replace(/EN:/g, ''), GUTENBERG, 'remontagem deveria preservar tudo, exceto o texto traduzido');
+});
+
+await test('item único cortado (finish_reason=length): divide o próprio texto e remonta', async () => {
+  handler = (body, res) => {
+    const u = body.messages[1].content;
+    const arr = JSON.parse(u.slice(u.indexOf('[')));
+    if (arr[0].length > 250) {
+      return json(res, 200, { choices: [{ message: { content: '{"translations": ["' + arr[0].slice(0, 50) }, finish_reason: 'length' }] });
+    }
+    echo(body, res);
+  };
+  const p = GUTENBERG.split('\n').filter((l) => l.startsWith('<p>')).join('\n');
+  const r = await translateTexts([p], opts({ batchMaxChars: 4000, llmRetries: 0 }));
+  assert.equal(r.translations[0].replace(/EN:/g, ''), p);
+  assert.ok(requests.length >= 3);
 });
 
 server.close();
