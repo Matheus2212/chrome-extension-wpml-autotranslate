@@ -53,6 +53,19 @@ Extensão do Chrome (Manifest V3) que percorre as listagens do `wp-admin` (posts
 
 Os prompts são editáveis e aceitam os placeholders `{source}`, `{target}`, `{source_code}`, `{target_code}`, `{count}` e `{json}`. Os nomes de idioma enviados à LLM vêm do mapa *código → nome* nas configurações (ex.: `"pt-br": "Brazilian Portuguese"`).
 
+## Velocidade
+
+O tempo é dominado pela geração da LLM local. O que a extensão faz para reduzir:
+
+- **Preenchimento progressivo**: cada lote é escrito na tela assim que volta. O indicador no editor mostra "lote x/y, N campos preenchidos" e o tempo decorrido.
+- **Memória de tradução**: textos já traduzidos (termos de categorias e tags, CTAs, blocos repetidos do Elementor) são reaproveitados sem chamar a LLM, e textos repetidos no mesmo post vão uma vez só. Fica salva no navegador e pode ser limpa nas configurações.
+- **Lotes em paralelo** (configuração "Lotes em paralelo"): só ajuda se o servidor atender requisições simultâneas, por exemplo o LM Studio com *Max Concurrent Predictions* maior que 1. Caso contrário, deixe em 1.
+
+Outros ajustes que costumam pesar mais:
+- Modelos de "raciocínio" (ex.: Qwen3, DeepSeek-R1) gastam muito tempo pensando. Desative o raciocínio (ex.: `/no_think` no prompt de sistema do Qwen3) ou use um modelo instruct.
+- Um "Lote: máx. caracteres" maior gera menos chamadas, se o contexto do modelo aguentar.
+- Diminua a "Pausa entre ações".
+
 ## Popup
 
 - Status, listagem, página, item atual e progresso dos lotes da LLM.
@@ -87,6 +100,7 @@ Variáveis: `WP_PORT` / `LLM_PORT` (padrão 8080/8081), `HEADED=1` para ver o na
 manifest.json
 src/background.js       orquestrador (máquina de estados, retomada, backoff, watchdog)
 src/llm.js              cliente da LLM (lotes, validação, parsing tolerante)
+src/tm.js               memória de tradução
 src/shared.js           configurações padrão
 src/content/content.js  leitura da listagem + automação do editor clássico
 src/content/bridge.js   roda no contexto da página (TinyMCE / jQuery)

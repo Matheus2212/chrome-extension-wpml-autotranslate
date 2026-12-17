@@ -77,4 +77,17 @@ document.getElementById('btnTest').onclick = async () => {
   }
 };
 
+async function showTmStats() {
+  const st = await chrome.runtime.sendMessage({ type: 'tmStats' });
+  const parts = Object.entries(st || {}).map(([k, n]) => `${k.replace('|', ' → ')}: ${n}`);
+  document.getElementById('tmStats').textContent = parts.length ? `Memória: ${parts.join(', ')}` : 'Memória vazia';
+}
+
+document.getElementById('btnClearTM').onclick = async () => {
+  if (!confirm('Apagar todas as traduções guardadas na memória?')) return;
+  await chrome.runtime.sendMessage({ type: 'tmClear' });
+  showTmStats();
+};
+
 getSettings().then(fill);
+showTmStats();

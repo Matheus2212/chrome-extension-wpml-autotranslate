@@ -30,6 +30,8 @@ export const DEFAULT_SETTINGS = {
   batchMaxItems: 40,
   llmRetries: 2,
   llmTimeoutSec: 240,
+  llmConcurrency: 1, // lotes simultâneos (o servidor precisa aceitar requisições paralelas)
+  useTranslationMemory: true,
 
   // Idiomas
   languageNames: {

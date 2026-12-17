@@ -2,7 +2,8 @@
 // quedas do site, do service worker e do navegador) e decide o próximo passo
 // a cada página carregada na aba do processo.
 import { getSettings, mergeSettings, langName, normLang, parseLangList } from './shared.js';
-import { translateTexts, testConnection } from './llm.js';
+import { translateTexts, testConnection, needsTranslation } from './llm.js';
+import * as tm from './tm.js';
 
 const KEY = 'jobState';
 const LOG_MAX = 400;
@@ -460,27 +461,52 @@ async function handle(msg, sender) {
     case 'editorResult':
       await onEditorResult(msg, tabId);
       return { ok: true };
+    case 'tmLookup': {
+      // Resolve sem LLM o que já está na memória ou não precisa de tradução.
+      const st = await getSettings();
+      const texts = msg.texts || [];
+      const hits = st.useTranslationMemory ? await tm.lookup(texts, msg.sourceLang, msg.targetLang) : {};
+      texts.forEach((t, i) => {
+        if (!(i in hits) && st.skipNonTranslatable && !needsTranslation(t)) hits[i] = t;
+      });
+      return { hits };
+    }
     case 'llm': {
       const st = await getSettings();
+      const texts = msg.texts || [];
       const opts = {
         settings: st,
         sourceLang: msg.sourceLang,
         targetLang: msg.targetLang,
         sourceName: langName(msg.sourceLang, st, msg.sourceName),
         targetName: langName(msg.targetLang, st, msg.targetName),
-        onProgress: (p) => (msg.auto ? extendDeadline(tabId, (st.llmTimeoutSec + 60) * 1000, p) : null)
+        onProgress: (p) => (msg.auto ? extendDeadline(tabId, (st.llmTimeoutSec + 60) * 1000, msg.progress || p) : null)
       };
       try {
-        const r = await translateTexts(msg.texts || [], opts);
+        const out = texts.slice();
+        const hits = st.useTranslationMemory ? await tm.lookup(texts, msg.sourceLang, msg.targetLang) : {};
+        const missIdx = texts.map((_, i) => i).filter((i) => !(i in hits));
+        for (const [i, t] of Object.entries(hits)) out[i] = t;
+        if (missIdx.length) {
+          const misses = missIdx.map((i) => texts[i]);
+          const r = await translateTexts(misses, opts);
+          missIdx.forEach((i, k) => (out[i] = r.translations[k]));
+          if (st.useTranslationMemory) await tm.store(misses, r.translations, msg.sourceLang, msg.targetLang);
+        }
         if (msg.auto) {
           const s = await load();
           if (s.status !== 'running' || s.tabId !== tabId) return { aborted: true };
         }
-        return { translations: r.translations, batches: r.batches };
+        return { translations: out, fromMemory: texts.length - missIdx.length };
       } catch (e) {
         return { error: e.message || String(e), retryable: !!e.retryable };
       }
     }
+    case 'tmStats':
+      return tm.stats();
+    case 'tmClear':
+      await tm.clear();
+      return { ok: true };
     case 'getState':
       return load();
     case 'start':
