@@ -245,24 +245,33 @@ async function requestOnce(arr, opts) {
   } catch {
     /* resposta não-JSON: tratada abaixo */
   }
-  checkReasoningExhaustion(json);
+  const salvaged = checkReasoningExhaustion(json, arr, st);
+  if (salvaged) return salvaged;
   const content = json !== null ? extractContent(json) : text;
   return parseTranslations(content, arr.length);
 }
 
 // Modelo de "raciocínio" que gastou todos os tokens pensando e não respondeu nada.
 // Repetir ou dividir o lote não resolve: pausa o processo com uma explicação.
-function checkReasoningExhaustion(json) {
-  if (!json || typeof json !== 'object') return;
+function checkReasoningExhaustion(json, arr, st) {
+  if (!json || typeof json !== 'object') return null;
   const choice = json.choices?.[0];
   const msg = choice?.message || json.message || {};
   const content = msg.content ?? choice?.text ?? json.response ?? '';
   const reasoning = msg.reasoning_content || msg.reasoning || msg.thinking || '';
   const finish = choice?.finish_reason || json.done_reason || '';
-  if (String(content).trim()) return;
+  if (String(content).trim()) return null;
   const usage = json.usage || {};
   const rTokens = usage.completion_tokens_details?.reasoning_tokens;
   if (reasoning || finish === 'length') {
+    // Plano B: muitos modelos listam as traduções no raciocínio ("1. "orig" -> "trad"").
+    if (reasoning && st.salvageFromReasoning !== false) {
+      const got = extractFromReasoning(String(reasoning), arr);
+      if (got) {
+        console.warn('[wpml-autotranslate] traduções recuperadas do raciocínio do modelo (desligue o raciocínio para ficar mais rápido).');
+        return got;
+      }
+    }
     const detail = finish === 'length'
       ? `bateu no limite de tokens${usage.total_tokens ? ` (${usage.total_tokens} no total${rTokens ? `, ${rTokens} só raciocinando` : ''})` : ''}`
       : 'respondeu só com o raciocínio';
@@ -273,6 +282,39 @@ function checkReasoningExhaustion(json) {
       { retryable: true, fatal: true, pauseJob: true }
     );
   }
+}
+
+// Lê linhas no formato `N. "original" -> "tradução"` do texto de raciocínio.
+// Só aceita se TODOS os itens aparecerem e cada original citado for idêntico ao enviado.
+export function extractFromReasoning(text, arr) {
+  const LIT = /"(?:[^"\\\n]|\\.)*"/g;
+  const parse = (lit) => {
+    try {
+      return JSON.parse(lit);
+    } catch {
+      return undefined;
+    }
+  };
+  const norm = (x) => String(x).replace(/\s+/g, ' ').trim();
+  const found = new Array(arr.length);
+  for (const line of text.split('\n')) {
+    const m = line.match(/^\s*(\d+)\.\s+(.*)$/);
+    if (!m) continue;
+    const i = Number(m[1]) - 1;
+    if (i < 0 || i >= arr.length || found[i] !== undefined) continue;
+    const rest = m[2];
+    const arrow = rest.indexOf('->');
+    if (arrow < 0) continue;
+    const left = parse((rest.slice(0, arrow).match(LIT) || [])[0]);
+    if (left === undefined || norm(left) !== norm(arr[i])) continue;
+    // Usa o último `-> "..."` da linha (o modelo às vezes corrige: `-> "a" (ou "b") -> "b"`).
+    const rights = [...rest.slice(arrow).matchAll(/->\s*("(?:[^"\\\n]|\\.)*")/g)];
+    const right = rights.length ? parse(rights[rights.length - 1][1]) : undefined;
+    if (typeof right !== 'string') continue;
+    found[i] = right;
+  }
+  for (let i = 0; i < arr.length; i++) if (found[i] === undefined) return null;
+  return found;
 }
 
 function extractContent(json) {

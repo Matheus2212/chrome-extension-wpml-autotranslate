@@ -1,7 +1,7 @@
 // Testes do cliente da LLM contra um servidor HTTP local (sem navegador).
 import http from 'node:http';
 import assert from 'node:assert/strict';
-import { translateTexts, LLMError } from '../../src/llm.js';
+import { translateTexts, LLMError, extractFromReasoning } from '../../src/llm.js';
 import { mergeSettings } from '../../src/shared.js';
 
 const PORT = Number(process.env.UNIT_LLM_PORT || 18190);
@@ -56,6 +56,70 @@ await test('raciocínio esgotou os tokens: pausa, sem dividir nem repetir o lote
     return true;
   });
   assert.equal(requests.length, 1, `esperava 1 requisição, houve ${requests.length}`);
+});
+
+// Trechos fiéis às respostas reais do LM Studio (Gemma com raciocínio, content vazio, finish_reason=length).
+const ORIG = [
+  'Preenchimento',
+  'finahfil acqua',
+  'No entanto, com o <a href="https://alur.com.br/envelhecimento-cutaneo/">envelhecimento</a>, a pele muda.',
+  'No dia a dia da estética, "skinbooster" virou nome de técnica.'
+];
+const REASONING_ES = [
+  '*   Source language: Brazilian Portuguese.',
+  '    *   Output format: JSON object `{"translations": ["...", "..."]}` with exactly 4 strings.',
+  '',
+  '    1.  "Preenchimento" -> "Relleno"',
+  '    2.  "finahfil acqua" -> "finahfil acqua" (Brand name, keep as is)',
+  '    3.  "No entanto, com o <a href=\\"https://alur.com.br/envelhecimento-cutaneo/\\">envelhecimento</a>, a pele muda." -> "Sin embargo, con el <a href=\\"https://alur.com.br/envelhecimento-cutaneo/\\">envejecimiento</a>, la piel cambia."',
+  '    4.  "No dia a dia da estética, \\"skinbooster\\" virou nome de técnica." -> "En el día a día de la estética, \\"skinbooster\\" se ha convertido en el nombre de una técnica."',
+  '',
+  '    *Final check on count:*',
+  '    1. Preenchimento',
+  '    2. finahfil acqua',
+  '    *Check "sulco".* "surco".',
+  '    *Check "viço".* "brillo".',
+  '    *Check "atrair e reter".* "atraer'
+].join('\n');
+
+await test('extrai traduções do raciocínio (formato real, com aspas escapadas, HTML e notas)', async () => {
+  const got = extractFromReasoning(REASONING_ES, ORIG);
+  assert.deepEqual(got, [
+    'Relleno',
+    'finahfil acqua',
+    'Sin embargo, con el <a href="https://alur.com.br/envelhecimento-cutaneo/">envejecimiento</a>, la piel cambia.',
+    'En el día a día de la estética, "skinbooster" se ha convertido en el nombre de una técnica.'
+  ]);
+});
+
+await test('extrai usando a última correção da linha (`-> "a" (ou "b") -> "b"`)', async () => {
+  const r = '1.  "Preenchimento" -> "Filling" (or "Filler", but "Preenchimento" usually refers to "Dermal filling".) -> "Dermal filling"';
+  assert.deepEqual(extractFromReasoning(r, ['Preenchimento']), ['Dermal filling']);
+});
+
+await test('não extrai se faltar item ou se o original citado não bater', async () => {
+  assert.equal(extractFromReasoning(REASONING_ES, [...ORIG, 'Quinto texto']), null);
+  const changed = ORIG.slice();
+  changed[1] = 'FinahFil® Acqua';
+  assert.equal(extractFromReasoning(REASONING_ES, changed), null);
+});
+
+await test('resposta vazia com traduções no raciocínio: usa o raciocínio em vez de pausar', async () => {
+  handler = (body, res) => json(res, 200, {
+    choices: [{ message: { role: 'assistant', content: '', reasoning_content: REASONING_ES }, finish_reason: 'length' }],
+    usage: { total_tokens: 8192, completion_tokens_details: { reasoning_tokens: 7031 } }
+  });
+  const r = await translateTexts(ORIG, opts({ skipNonTranslatable: false }));
+  assert.equal(r.translations[0], 'Relleno');
+  assert.equal(r.translations[3], 'En el día a día de la estética, "skinbooster" se ha convertido en el nombre de una técnica.');
+  assert.equal(requests.length, 1);
+});
+
+await test('aproveitamento desligado: pausa mesmo com traduções no raciocínio', async () => {
+  handler = (body, res) => json(res, 200, {
+    choices: [{ message: { content: '', reasoning_content: REASONING_ES }, finish_reason: 'length' }]
+  });
+  await assert.rejects(translateTexts(ORIG, opts({ salvageFromReasoning: false, skipNonTranslatable: false })), (e) => e.pauseJob === true);
 });
 
 await test('pede para não pensar (chat_template_kwargs) por padrão', async () => {
