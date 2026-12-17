@@ -66,6 +66,20 @@ Os prompts são editáveis e aceitam os placeholders `{source}`, `{target}`, `{s
 - Para revisar antes de salvar, desmarque **Salvar automaticamente**: a extensão preenche, pausa, você revisa e salva, e depois clica em **Retomar**.
 - Se o seu WPML usar outros seletores para os botões, ajuste em **Seletores do editor (avançado)**.
 
+## Testes
+
+Teste de ponta a ponta com Playwright: carrega a extensão no Chromium e roda um processo completo contra um WordPress/WPML simulado (listagem paginada, editor clássico renderizado via JS, TinyMCE e jQuery falsos) e uma LLM falsa compatível com OpenAI.
+
+```bash
+npm install
+npx playwright install chromium
+npm test
+```
+
+Cenários cobertos: 7 posts em 3 páginas, idiomas en/es, itens já traduzidos e em andamento, link para o ATE externo e link que abre o Gutenberg (ambos devem ser ignorados), um 503 na listagem, um erro 500 da LLM e pausar/retomar no meio do processo. Também são verificados os valores salvos: TinyMCE, slug, URL não enviada à LLM e o checkbox de concluído.
+
+Variáveis: `WP_PORT` / `LLM_PORT` (padrão 8080/8081), `HEADED=1` para ver o navegador, `VERBOSE=1` para imprimir o log. `npm run mock` sobe só o mock, para testar a extensão manualmente em `http://127.0.0.1:8080/wp-admin/edit.php`.
+
 ## Estrutura
 
 ```
@@ -77,4 +91,5 @@ src/content/content.js  leitura da listagem + automação do editor clássico
 src/content/bridge.js   roda no contexto da página (TinyMCE / jQuery)
 src/popup/              interface do ícone
 src/options/            configurações
+tests/e2e/              mock do WordPress/WPML/LLM e teste de ponta a ponta
 ```
