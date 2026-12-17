@@ -78,7 +78,7 @@
     if (!body.classList.contains('wp-admin')) return 'error';
     const page = qs.get('page') || '';
     if (document.querySelector(TRANSLATED_SEL)) return 'editor';
-    if (/translations-queue/.test(page) && (qs.get('job_id') || qs.get('trid'))) return 'editor';
+    if (/translations-queue|tm\/menu\/main/.test(page) && (qs.get('job_id') || qs.get('trid'))) return 'editor';
     if (/\/edit\.php$/.test(path) && document.getElementById('the-list')) return 'listing';
     return 'admin';
   }
@@ -174,6 +174,30 @@
     };
   }
 
+  // ------------------------------------------------------------ indicador na página
+  let statusEl = null;
+  let statusTimer = null;
+  function showStatus(text, kind = 'info', { timer = false } = {}) {
+    if (!document.body) return;
+    if (!statusEl) {
+      statusEl = document.createElement('div');
+      statusEl.id = 'wpml-autotranslate-status';
+      statusEl.style.cssText =
+        'position:fixed;left:180px;bottom:72px;z-index:2147483647;max-width:520px;padding:8px 12px;border-radius:4px;' +
+        'font:13px/1.4 -apple-system,Segoe UI,Roboto,sans-serif;color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.3);pointer-events:none;white-space:pre-wrap';
+      document.body.appendChild(statusEl);
+    }
+    clearInterval(statusTimer);
+    statusEl.style.background = kind === 'error' ? '#b32d2e' : kind === 'success' ? '#007017' : '#1d2327';
+    const started = Date.now();
+    const render = () => {
+      const secs = Math.round((Date.now() - started) / 1000);
+      statusEl.textContent = `WPML Auto Translate: ${text}${timer ? ` (${secs}s)` : ''}`;
+    };
+    render();
+    if (timer) statusTimer = setInterval(render, 1000);
+  }
+
   // ------------------------------------------------------------ editor
   const isVisible = (el) => !!el && !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length);
 
@@ -224,18 +248,16 @@
     if (!document.querySelectorAll(TRANSLATED_SEL).length) {
       throw new FlowError('O editor de tradução clássico não carregou (nenhum campo .translated_value encontrado).');
     }
-    // Aguarda os editores TinyMCE dos campos de texto rico.
-    const tmDeadline = Date.now() + 20000;
+    // Aguarda só os editores TinyMCE que já existem e ainda não inicializaram
+    // (um <textarea> escondido sem editor não segura o processo).
+    const tmDeadline = Date.now() + 15000;
     while (Date.now() < tmDeadline) {
-      const status = await bridge('tinymceStatus');
+      const status = await bridge('tinymceStatus', {}, 2000);
       if (!status || !status.available) break;
-      const tas = [...document.querySelectorAll('textarea.translated_value[id]')];
-      const ready = tas.every((ta) => {
-        const ed = status.editors.find((e) => e.id === ta.id);
-        return ed ? ed.init : isVisible(ta);
-      });
-      if (ready) break;
-      await sleep(500);
+      const ids = new Set([...document.querySelectorAll('textarea.translated_value[id], textarea.original_value[id]')].map((t) => t.id));
+      const pendingEds = status.editors.filter((e) => ids.has(e.id) && !e.init);
+      if (!pendingEds.length) break;
+      await sleep(400);
     }
   }
 
@@ -385,11 +407,13 @@
     let stage = 'load';
     const hb = auto ? setInterval(() => send({ type: 'heartbeat', stage }), 15000) : null;
     try {
+      showStatus('aguardando o editor carregar…', 'info', { timer: true });
       await waitForEditor(st);
       stage = 'collect';
       dbg('etapa', stage);
       const fields = await collectFields();
       if (!fields.length) throw new FlowError('Nenhum par de campos original/tradução encontrado no editor.');
+      dbg('campos', fields.length, fields.map((f) => f.transEl.id || f.transEl.name));
 
       const todo = fields.filter((f) => {
         if (!f.original.trim()) return false;
@@ -400,6 +424,7 @@
       if (todo.length) {
         stage = 'llm';
         dbg('etapa', stage);
+        showStatus(`traduzindo ${todo.length} de ${fields.length} campos (${target.sourceLang} → ${target.lang}) com a LLM…`, 'info', { timer: true });
         const r = await send({
           type: 'llm',
           auto,
@@ -415,6 +440,7 @@
           throw new FlowError('Quantidade de traduções diferente da quantidade de campos.');
         }
         stage = 'fill';
+        showStatus('preenchendo os campos…');
         dbg('etapa', stage);
         for (let i = 0; i < todo.length; i++) {
           let val = r.translations[i];
@@ -434,6 +460,7 @@
       if (auto) {
         if (st.autoSave) {
           stage = 'save';
+        showStatus('salvando…', 'info', { timer: true });
         dbg('etapa', stage);
           await send({ type: 'editorProgress', stage: 'saving', key: currentKey });
           autoSaveInFlight = true;
@@ -451,9 +478,11 @@
           await send({ type: 'editorResult', ok: true, review: true, key: currentKey });
         }
       }
+      showStatus(`pronto: ${todo.length} campos traduzidos${auto && st.autoSave ? ', salvo' : ' — revise e salve'}.`, 'success');
       return { ok: true, fields: fields.length, translated: todo.length };
     } catch (e) {
       const error = e?.message || String(e);
+      showStatus(`erro na etapa "${stage}": ${error}`, 'error');
       if (auto) await send({ type: 'editorResult', ok: false, error, retryable: !!e.retryable, stage, key: currentKey });
       return { ok: false, error, stage };
     } finally {
@@ -490,7 +519,7 @@
     if (pageType === 'admin') {
       // O editor clássico é renderizado via JS: dá um tempo antes de concluir que não é ele.
       const page = new URLSearchParams(location.search).get('page') || '';
-      const wait = /wpml|translat|icl/i.test(page) ? 15000 : 2500;
+      const wait = /wpml|translat|icl|tm\/menu/i.test(page) ? 20000 : 2500;
       const until = Date.now() + wait;
       while (Date.now() < until && pageType === 'admin') {
         await sleep(500);
@@ -501,6 +530,11 @@
     if (pageType === 'listing') hello.listing = scanListing();
     const res = await send(hello);
     dbg('página', pageType, '→', res?.cmd);
+    if (pageType === 'editor' && res?.cmd === 'none') {
+      if (res.reason === 'paused') showStatus('processo pausado — clique em "Retomar" no popup (ou use "Traduzir esta página").', 'error');
+      else if (res.reason === 'waiting_retry') showStatus('processo aguardando nova tentativa (veja o popup).');
+      else if (res.reason === 'other-tab') showStatus('o processo está rodando em outra aba.');
+    }
     if (res?.cmd === 'translate') await runEditor(res.target, res.settings, { auto: true });
   }
 

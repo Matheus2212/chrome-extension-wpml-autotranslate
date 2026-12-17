@@ -297,7 +297,10 @@ function onOtherAdmin(s, st, msg) {
 
 async function onHello(msg, tabId) {
   return mutate((s, st) => {
-    if (s.status !== 'running' || s.tabId !== tabId) return { cmd: 'none' };
+    if (s.status !== 'running' || s.tabId !== tabId) {
+      const reason = s.tabId !== tabId && ['running', 'waiting_retry'].includes(s.status) ? 'other-tab' : s.status;
+      return { cmd: 'none', reason };
+    }
     switch (msg.pageType) {
       case 'login':
         s.status = 'paused';

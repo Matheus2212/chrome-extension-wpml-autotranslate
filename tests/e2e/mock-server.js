@@ -30,7 +30,8 @@ function listing(u) {
     const links = LANGS.map((l) => {
       const st = p.t[l];
       const ret = encodeURIComponent(u.pathname + u.search);
-      const te = `/wp-admin/admin.php?page=wpml-translation-management%2Fmenu%2Ftranslations-queue.php&lang=pt-br&trid=${id}&language_code=${l}&source_language_code=pt-br&return_url=${ret}`;
+      // Formato visto no site real (WPML 4.7): sem trid/language_code na URL; o destino vem da bandeira da coluna.
+      const te = `/wp-admin/admin.php?page=tm%2Fmenu%2Fmain.php&tab=tasks&return_url=${ret}&lang=pt-br&mock_post=${id}&mock_lang=${l}`;
       if (st === 'done') return `<a href="/wp-admin/post.php?post=${id}9&action=edit&lang=${l}" class="js-wpml-translate-link"><i class="otgs-ico-edit js-otgs-popover-tooltip" title="Editar a tradução ${l}"></i></a>`;
       if (st === 'in-progress') return `<a href="${te}" class="js-wpml-translate-link"><i class="otgs-ico-in-progress" title="Tradução em andamento"></i></a>`;
       if (st === 'ate') return `<a href="http://localhost:${wpPort}/ate?trid=${id}&lang=${l}"><i class="otgs-ico-add" title="Adicionar tradução para ${l}"></i></a>`;
@@ -48,8 +49,8 @@ function listing(u) {
 }
 
 function editor(u) {
-  const trid = u.searchParams.get('trid');
-  const lang = u.searchParams.get('language_code');
+  const trid = u.searchParams.get('mock_post');
+  const lang = u.searchParams.get('mock_lang');
   const ret = u.searchParams.get('return_url');
   const p = posts[trid];
   return `<!doctype html><html><head><title>Editor</title>
@@ -94,7 +95,7 @@ setTimeout(function(){
       if(r.ok) setTimeout(function(){ location.href=${JSON.stringify(ret)}; },300);
     })});
   };
-}, 1000);
+}, 3500); // mais lento que a espera curta antiga (2,5s)
 </script></body></html>`;
 }
 
