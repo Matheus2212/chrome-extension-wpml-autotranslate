@@ -15,7 +15,7 @@ posts[103].t.es = 'in-progress';
 posts[105].t.en = 'ate'; // link externo (ATE)
 posts[106].t.es = 'wpeditor'; // abre post-new.php
 const saved = {};
-const stats = { listingHits: 0, fail503Done: false, llmCalls: 0, llmFailDone: false, saves: 0, responseFormats: [], llmTexts: [], inFlight: 0, maxInFlight: 0 };
+const stats = { listingHits: 0, fail503Done: false, fatalSaveDone: false, llmCalls: 0, llmFailDone: false, saves: 0, responseFormats: [], llmTexts: [], inFlight: 0, maxInFlight: 0 };
 
 const PER_PAGE = 3;
 
@@ -114,7 +114,13 @@ const wp = http.createServer((req, res) => {
   if (u.pathname === '/wp-admin/post-new.php') return send(200, '<html><head><title>Novo post</title></head><body class="wp-admin post-new-php"><div id="editor">Gutenberg</div></body></html>');
   if (u.pathname === '/save' && req.method === 'POST') {
     let b = ''; req.on('data', (c) => (b += c)); req.on('end', () => {
-      const d = JSON.parse(b); stats.saves++;
+      const d = JSON.parse(b);
+      if (String(d.trid) === '104' && d.lang === 'en' && !stats.fatalSaveDone) {
+        // Erro fatal de PHP do WordPress no primeiro salvamento deste item (nada é gravado).
+        stats.fatalSaveDone = true;
+        return send(500, '<p>There has been a critical error on this website.</p><p><a href="https://wordpress.org/documentation/article/faq-troubleshooting/">Learn more about troubleshooting WordPress.</a></p>');
+      }
+      stats.saves++;
       saved[`${d.trid}:${d.lang}`] = d;
       posts[d.trid].t[d.lang] = d.complete ? 'done' : 'in-progress';
       send(200, JSON.stringify({ success: true }), 'application/json');

@@ -80,7 +80,8 @@ async function main() {
     // Processo
     assert.equal(s.status, 'done', `processo deveria terminar (status: ${s.status}, ${s.message})`);
     assert.equal(s.stats.translated, 11, 'traduções contabilizadas');
-    assert.equal(s.stats.failed, 0, 'falhas');
+    assert.equal(s.stats.failed, 1, 'falhas (só o erro fatal injetado)');
+    assert.ok(s.log.some((e) => /erro fatal ao salvar/.test(e.msg) && !/<p>/.test(e.msg)), 'deveria registrar o erro fatal do WordPress, sem HTML');
     assert.deepEqual(Object.keys(s.skipped).sort(), ['post:105:en', 'post:106:es'], 'itens ignorados (ATE e Gutenberg)');
     assert.match(s.skipped['post:105:en'].reason, /fora do site/);
     assert.match(s.skipped['post:106:es'].reason, /editor de tradução clássico/);
@@ -88,7 +89,7 @@ async function main() {
 
     // Servidor
     assert.equal(mock.stats.saves, 11, 'salvamentos no servidor');
-    assert.ok(mock.stats.fail503Done && mock.stats.llmFailDone, 'falhas injetadas deveriam ter ocorrido');
+    assert.ok(mock.stats.fail503Done && mock.stats.llmFailDone && mock.stats.fatalSaveDone, 'falhas injetadas deveriam ter ocorrido');
     for (const [id, p] of Object.entries(mock.posts)) {
       for (const [lang, st] of Object.entries(p.t)) {
         const expected = (id === '105' && lang === 'en') ? 'ate' : (id === '106' && lang === 'es') ? 'wpeditor' : 'done';
