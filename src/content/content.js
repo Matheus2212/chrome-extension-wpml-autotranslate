@@ -6,6 +6,8 @@
 
   const CH = 'wpml-autotranslate-ext';
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const htmlToText = (s) =>
+    String(s || '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
   const T0 = performance.now();
   const dbg = (...a) => console.debug(`[wpml-autotranslate +${Math.round(performance.now() - T0)}ms]`, ...a);
 
@@ -381,8 +383,19 @@
       const ev = ajaxSaveEvents.shift();
       if (ev) {
         if (ev.ok) return { ok: true };
+        const msg = htmlToText(ev.message).slice(0, 300);
+        if (/critical error|erro cr[ií]tico|error cr[ií]tico|fatal error/i.test(ev.message || '')) {
+          // Erro fatal de PHP no salvamento: é deste post (plugin, memória, conteúdo), não queda do site.
+          // Não repete em backoff: conta a tentativa e segue; na volta à listagem, se o WPML
+          // chegou a salvar, o item já aparece concluído.
+          throw new FlowError(
+            `O WordPress deu erro fatal ao salvar (HTTP ${ev.status}: "${msg}"). ` +
+              'Veja o erro real em wp-content/debug.log (ative WP_DEBUG e WP_DEBUG_LOG) ou tente salvar este item manualmente.',
+            false
+          );
+        }
         const retryable = ev.status === 0 || ev.status >= 500 || ev.status === 429;
-        throw new FlowError(`Falha ao salvar (HTTP ${ev.status}): ${ev.message}`, retryable);
+        throw new FlowError(`Falha ao salvar (HTTP ${ev.status}): ${msg}`, retryable);
       }
       const newErr = visibleErrors().find((t) => !errorsBefore.has(t));
       if (newErr && Date.now() - started > 1500) throw new FlowError(`O editor exibiu um erro ao salvar: ${newErr.slice(0, 300)}`);
