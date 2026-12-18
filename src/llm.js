@@ -155,7 +155,11 @@ async function translateBatch(arr, opts) {
     try {
       const res = await requestOnce(arr, opts);
       if (Array.isArray(res) && res.length === arr.length) {
-        return res.map((x) => (typeof x === 'string' ? x : x == null ? '' : String(x)));
+        const out = res.map((x) => (typeof x === 'string' ? x : x == null ? '' : String(x)));
+        const bad = misaligned(arr, out);
+        if (bad === null) return out;
+        lastErr = new LLMError(`Resposta da LLM fora de ordem ou incompleta (item ${bad + 1}).`);
+        continue;
       }
       lastErr = new LLMError(`A LLM retornou ${Array.isArray(res) ? res.length : 0} itens; esperado ${arr.length}.`);
     } catch (e) {
@@ -184,6 +188,31 @@ async function translateBatch(arr, opts) {
     return [...a, ...b];
   }
   throw lastErr;
+}
+
+// Confere se cada tradução corresponde ao seu original. A contagem bater não basta:
+// o modelo às vezes pula um item e duplica outro, deslocando o resto do lote.
+// Devolve o índice do primeiro item suspeito, ou null.
+function urlsOf(s) {
+  const norm = (u) => u.replace(/&amp;/g, '&').replace(/\/+$/, '');
+  const attrs = [...s.matchAll(/\b(?:href|src)\s*=\s*["']([^"']+)["']/gi)].map((m) => m[1]);
+  const bare = [...s.replace(/<[^>]*>/g, ' ').matchAll(/https?:\/\/[^\s"'<>)]+/g)].map((m) => m[0]);
+  return [...new Set([...attrs, ...bare].map(norm))];
+}
+
+function misaligned(arr, out) {
+  for (let i = 0; i < arr.length; i++) {
+    const o = arr[i];
+    const t = out[i];
+    if (needsTranslation(o) && !t.trim()) return i;
+    if (arr.length === 1) continue;
+    const tNorm = t.replace(/&amp;/g, '&');
+    if (urlsOf(o).some((u) => !tNorm.includes(u))) return i;
+    const lo = o.trim().length;
+    const lt = t.trim().length;
+    if (lo >= 40 && lt >= 1 && (lt / lo > 3.5 || lt / lo < 0.3)) return i;
+  }
+  return null;
 }
 
 function buildRequest(arr, opts) {
@@ -266,7 +295,7 @@ function withExtra(body, st) {
 
 async function requestOnce(arr, opts) {
   const st = opts.settings;
-  if (!st.llmUrl) throw new LLMError('URL da LLM não configurada (abra as configurações da extensão).', { fatal: true, retryable: true });
+  if (!st.llmUrl) throw new LLMError('URL da LLM não configurada (abra as configurações da extensão).', { fatal: true, retryable: true, pauseJob: true });
 
   const headers = { 'Content-Type': 'application/json', Accept: 'application/json' };
   if (st.llmToken) headers[st.authHeader || 'Authorization'] = (st.authPrefix ?? '') + st.llmToken;
@@ -299,9 +328,19 @@ async function requestOnce(arr, opts) {
       return requestOnce(arr, opts);
     }
     if (!resp.ok) {
-      const auth = status === 401 || status === 403;
-      const retryable = auth || status >= 500 || status === 429 || status === 408;
-      throw new LLMError(`LLM respondeu HTTP ${status}: ${text.slice(0, 300)}`, { retryable, fatal: auth });
+      const detail = `LLM respondeu HTTP ${status}: ${text.slice(0, 300)}`;
+      // Erro do texto enviado (contexto estourado): dividir o lote resolve.
+      const tooLong = /context|token|too long|length|n_ctx|exceed/i.test(text);
+      if (status >= 500 || status === 429 || status === 408) throw new LLMError(detail, { retryable: true });
+      if (status === 400 && tooLong) throw new LLMError(detail);
+      // Configuração (token, URL, modelo não carregado…): não é culpa do post. Repetir ou dividir
+      // só gastaria as tentativas de todos os posts da fila; pausa o processo.
+      const hint = status === 401 || status === 403
+        ? 'Verifique o token nas configurações.'
+        : status === 404
+          ? 'Verifique a URL da LLM e o nome do modelo.'
+          : 'Verifique se o modelo está carregado e as configurações da LLM.';
+      throw new LLMError(`${detail} — ${hint} Depois clique em "Retomar".`, { retryable: true, fatal: true, pauseJob: true });
     }
   } catch (e) {
     if (e instanceof LLMError) throw e;
