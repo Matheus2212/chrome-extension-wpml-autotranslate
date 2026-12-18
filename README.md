@@ -20,7 +20,8 @@ Extensão do Chrome (Manifest V3) que percorre as listagens do `wp-admin` (posts
 
 - Todo o estado (fila, página atual, item atual, tentativas, ignorados, log) fica salvo em `chrome.storage.local` a cada passo. Se o navegador fechar, o service worker reiniciar ou a aba for fechada, o processo vira **pausado** e o botão **Retomar** continua da página da listagem onde parou.
 - **Site lento ou fora do ar** (erro de rede, 5xx, página de erro, Cloudflare, timeout): nova tentativa com backoff exponencial (15s, 30s, 60s… até 10 min). Depois de N falhas seguidas (padrão 8), o processo pausa e espera você clicar em **Retomar**.
-- **LLM fora do ar / timeout / HTTP 5xx / 429**: mesmo comportamento, e isso **não** gasta as tentativas do item.
+- **LLM fora do ar / HTTP 5xx / 429**: mesmo comportamento, e isso **não** gasta as tentativas do item.
+- **LLM não respondeu dentro do "Timeout por chamada"**: o processo pausa na hora com uma explicação, sem repetir a mesma chamada lenta (normalmente é um modelo de raciocínio pensando demais). Desligue o raciocínio, aumente o timeout ou diminua o lote e clique em **Retomar**. A tentativa do item não é gasta.
 - **Sessão expirada** (caiu no `wp-login.php`): pausa. Faça login na aba e clique em **Retomar**.
 - **Problemas do próprio item** (a LLM devolveu um JSON inválido mesmo depois de dividir o lote, o editor não carregou, o link abre o Gutenberg ou o ATE externo): o item é tentado até **N vezes** (padrão 2) e depois vai para a lista de **Ignorados**, sem travar o restante. Dá para limpar essa lista no popup.
 - Ao retomar, a listagem é relida do começo da página. Linhas já traduzidas mostram o lápis e são puladas naturalmente.
