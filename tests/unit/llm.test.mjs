@@ -157,6 +157,22 @@ await test('resposta cortada (length) com conteúdo parcial: divide o lote', asy
   assert.deepEqual(r.translations, ['EN:A1', 'EN:B2']);
 });
 
+await test('timeout: pausa na primeira vez, sem repetir nem dividir o lote', async () => {
+  const pending = [];
+  handler = (body, res) => pending.push(res); // nunca responde
+  const t0 = Date.now();
+  await assert.rejects(translateTexts(['Olá', 'Mundo'], opts({ llmTimeoutSec: 10, llmRetries: 2 })), (e) => {
+    assert.ok(e instanceof LLMError);
+    assert.equal(e.pauseJob, true);
+    assert.equal(e.retryable, true);
+    assert.match(e.message, /não respondeu em 10s/);
+    return true;
+  });
+  assert.equal(requests.length, 1, `esperava 1 requisição, houve ${requests.length}`);
+  assert.ok(Date.now() - t0 < 15000, 'demorou mais que um timeout');
+  pending.forEach((r) => r.destroy());
+});
+
 // Página Gutenberg num campo só (como "Page Builder Page 22848: Gutenberg").
 const GUTENBERG = [
   '<!-- wp:paragraph -->',
@@ -224,6 +240,56 @@ await test('item único cortado (finish_reason=length): divide o próprio texto 
   const r = await translateTexts([p], opts({ batchMaxChars: 4000, llmRetries: 0 }));
   assert.equal(r.translations[0].replace(/EN:/g, ''), p);
   assert.ok(requests.length >= 3);
+});
+
+await test('LLM sem modelo carregado (HTTP 400): pausa já na 1ª requisição, sem gastar as tentativas dos posts', async () => {
+  handler = (body, res) => json(res, 400, { error: 'No models loaded. Please load a model in the developer page or use the `lms load` command.' });
+  await assert.rejects(translateTexts(Array.from({ length: 10 }, (_, i) => `Texto ${i}`), opts()), (e) => {
+    assert.equal(e.pauseJob, true);
+    assert.match(e.message, /modelo está carregado/);
+    return true;
+  });
+  assert.equal(requests.length, 1, `esperava 1 requisição, houve ${requests.length}`);
+});
+
+await test('token inválido (401) e URL errada (404): pausam sem repetir', async () => {
+  for (const [code, re] of [[401, /token/], [404, /URL da LLM/]]) {
+    requests = [];
+    handler = (body, res) => json(res, code, { error: 'nope' });
+    await assert.rejects(translateTexts(['Olá', 'Mundo'], opts()), (e) => e.pauseJob === true && re.test(e.message));
+    assert.equal(requests.length, 1, `HTTP ${code}: esperava 1 requisição, houve ${requests.length}`);
+  }
+});
+
+await test('contexto estourado (HTTP 400): divide o lote em vez de pausar', async () => {
+  handler = (body, res) => {
+    const u = body.messages[1].content;
+    const arr = JSON.parse(u.slice(u.indexOf('[')));
+    if (arr.length > 1) return json(res, 400, { error: 'The number of tokens to keep from the initial prompt is greater than the context length' });
+    echo(body, res);
+  };
+  const r = await translateTexts(['A1', 'B2', 'C3'], opts({ llmRetries: 0 }));
+  assert.deepEqual(r.translations, ['EN:A1', 'EN:B2', 'EN:C3']);
+});
+
+await test('resposta deslocada (pulou um item e repetiu outro): detecta e refaz em lotes menores', async () => {
+  const items = [
+    '<p>Saiba mais em <a href="https://alur.com.br/a/">nosso guia</a>.</p>',
+    'Texto curto',
+    '<p>Visite a <a href="https://loja.alur.com.br/">loja</a> e aproveite as ofertas exclusivas.</p>'
+  ];
+  handler = (body, res) => {
+    const u = body.messages[1].content;
+    const arr = JSON.parse(u.slice(u.indexOf('[')));
+    if (arr.length === 3) {
+      // mesma contagem, mas o 1º item sumiu e o último veio duplicado
+      const t = [`EN:${arr[1]}`, `EN:${arr[2]}`, `EN:${arr[2]}`];
+      return json(res, 200, { choices: [{ message: { content: JSON.stringify({ translations: t }) }, finish_reason: 'stop' }] });
+    }
+    echo(body, res);
+  };
+  const r = await translateTexts(items, opts({ llmRetries: 0 }));
+  assert.deepEqual(r.translations, items.map((t) => `EN:${t}`));
 });
 
 server.close();
