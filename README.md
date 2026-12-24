@@ -93,6 +93,12 @@ Outros ajustes que costumam pesar mais:
 - Para revisar antes de salvar, desmarque **Salvar automaticamente**: a extensão preenche, pausa, você revisa e salva, e depois clica em **Retomar**.
 - Se o seu WPML usar outros seletores para os botões, ajuste em **Seletores do editor (avançado)**.
 
+## Publicação na Chrome Web Store
+
+- [`store/LISTING.md`](store/LISTING.md): descrições nos três idiomas, justificativas das permissões, práticas de privacidade e o comando para gerar o ZIP.
+- [`store/screenshots/`](store/screenshots/): capturas 1280×800 e bloco promocional 440×280 por idioma, gerados por `store/generate.js` a partir da extensão real.
+- [`PRIVACY.md`](PRIVACY.md): política de privacidade (URL exigida pela loja).
+
 ## Testes
 
 Teste de ponta a ponta com Playwright: carrega a extensão no Chromium e roda um processo completo contra um WordPress/WPML simulado (listagem paginada, editor clássico renderizado via JS, TinyMCE e jQuery falsos) e uma LLM falsa compatível com OpenAI.

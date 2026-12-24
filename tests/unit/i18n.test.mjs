@@ -56,6 +56,7 @@ await test('toda chave usada no código e no HTML existe', () => {
     for (const m of src.matchAll(/data-i18n(?:-html|-placeholder|-title)?="([^"]+)"/g)) used.add(m[1]);
   }
   for (const s of ['idle', 'running', 'paused', 'waiting_retry', 'done']) used.add(`status_${s}`);
+  for (const x of ['missing', 'needs_update', 'in_progress']) used.add(`tst_${x}`);
   for (const p of ['idle', 'listing', 'editing', 'translating', 'saving', 'returning']) used.add(`phase_${p}`);
   assert.ok(used.size > 150, `poucas chaves encontradas (${used.size}); a busca quebrou?`);
   const missing = [...used].filter((k) => !(k in L.en));

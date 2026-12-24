@@ -1,7 +1,8 @@
 * { box-sizing: border-box; }
 body { width: 460px; margin: 0; font: 13px/1.4 -apple-system, "Segoe UI", Roboto, sans-serif; color: #1d2327; background: #f6f7f7; }
 header { display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: #1d2327; color: #fff; }
-header nav { margin-left: auto; display: flex; gap: 10px; }
+header strong { white-space: nowrap; }
+header nav { margin-left: auto; display: flex; gap: 8px; }
 header a { color: #72aee6; text-decoration: none; font-size: 12px; white-space: nowrap; }
 section { padding: 10px 12px; border-bottom: 1px solid #dcdcde; background: #fff; }
 h3 { margin: 0 0 6px; font-size: 13px; }
@@ -15,7 +16,7 @@ h3 small { font-weight: normal; color: #646970; }
 .message:empty { display: none; }
 dl { display: grid; grid-template-columns: 78px 1fr; gap: 2px 8px; margin: 0 0 8px; }
 dt { color: #646970; }
-dd { margin: 0; word-break: break-all; }
+dd { margin: 0; overflow-wrap: anywhere; }
 .stats { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
 .buttons, .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 button { padding: 5px 10px; border: 1px solid #2271b1; border-radius: 3px; background: #f6f7f7; color: #2271b1; cursor: pointer; font-size: 12px; }

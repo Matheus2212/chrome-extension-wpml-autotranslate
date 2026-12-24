@@ -20,7 +20,7 @@ function render(s) {
   let msg = s.message || '';
   if (s.status === 'waiting_retry' && s.retry?.nextAt) {
     const secs = Math.max(0, Math.round((s.retry.nextAt - Date.now()) / 1000));
-    msg = `${msg} (${secs}s)`;
+    msg = t('bg_retryIn', { s: secs }); // contagem regressiva ao vivo
   }
   $('message').textContent = msg;
 

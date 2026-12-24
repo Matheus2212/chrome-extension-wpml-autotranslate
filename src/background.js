@@ -238,7 +238,7 @@ function onListing(s, st, msg) {
     };
     s.phase = 'editing';
     s.llmProgress = null;
-    log(s, 'info', tr('bg_openingEditor', { title: it.title, lang: it.lang, status: it.status, n }));
+    log(s, 'info', tr('bg_openingEditor', { title: it.title, lang: it.lang, status: tr(`tst_${it.status.replace('-', '_')}`), n }));
     nav(s, st, it.href, st.actionDelayMs);
     return;
   }
