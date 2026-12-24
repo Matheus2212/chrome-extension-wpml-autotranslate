@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="pt-br">
+<html lang="en">
 <head>
   <meta charset="utf-8" />
   <title>WPML Auto Translate</title>
@@ -9,63 +9,76 @@
   <header>
     <strong>WPML Auto Translate</strong>
     <span id="status" class="badge">—</span>
-    <a href="#" id="openOptions" title="Configurações">⚙ Configurações</a>
+    <nav>
+      <a href="#" id="openHelp" data-i18n="link_help">? How to install</a>
+      <a href="#" id="openOptions" data-i18n="link_settings">⚙ Settings</a>
+    </nav>
   </header>
 
   <section id="statusBox">
     <div id="message" class="message"></div>
     <dl>
-      <dt>Listagem</dt><dd id="list">—</dd>
-      <dt>Página</dt><dd id="page">—</dd>
-      <dt>Item atual</dt><dd id="target">—</dd>
-      <dt>LLM</dt><dd id="llm">—</dd>
+      <dt data-i18n="pp_list">Listing</dt><dd id="list">—</dd>
+      <dt data-i18n="pp_page">Page</dt><dd id="page">—</dd>
+      <dt data-i18n="pp_current">Current item</dt><dd id="target">—</dd>
+      <dt data-i18n="pp_llm">LLM</dt><dd id="llm">—</dd>
     </dl>
     <div class="stats">
-      <span>✅ <b id="sTranslated">0</b> traduzidos</span>
-      <span>⏭ <b id="sSkipped">0</b> ignorados</span>
-      <span>❌ <b id="sFailed">0</b> falhas</span>
-      <span>📄 <b id="sPages">0</b> páginas</span>
+      <span>✅ <b id="sTranslated">0</b> <span data-i18n="pp_translated">translated</span></span>
+      <span>⏭ <b id="sSkipped">0</b> <span data-i18n="pp_skipped">skipped</span></span>
+      <span>❌ <b id="sFailed">0</b> <span data-i18n="pp_failed">failed</span></span>
+      <span>📄 <b id="sPages">0</b> <span data-i18n="pp_pages">pages</span></span>
     </div>
     <div class="buttons">
-      <button id="btnPause">Pausar</button>
-      <button id="btnResume" class="primary">Retomar</button>
-      <button id="btnRetryNow">Tentar agora</button>
-      <button id="btnStop" class="danger">Encerrar</button>
+      <button id="btnPause" data-i18n="pp_pause">Pause</button>
+      <button id="btnResume" class="primary" data-i18n="pp_resume">Resume</button>
+      <button id="btnRetryNow" data-i18n="pp_retryNow">Retry now</button>
+      <button id="btnStop" class="danger" data-i18n="pp_stop">Stop</button>
     </div>
   </section>
 
   <section>
-    <h3>Fila de listagens <small>(uma URL por linha)</small></h3>
-    <textarea id="queue" rows="4" placeholder="https://site.com.br/wp-admin/edit.php?post_type=page"></textarea>
+    <h3><span data-i18n="pp_queueTitle">Listing queue</span> <small data-i18n="pp_queueHint">(one URL per line)</small></h3>
+    <textarea id="queue" rows="4" placeholder="https://site.com/wp-admin/edit.php?post_type=page"></textarea>
     <div class="buttons">
-      <button id="btnAddCurrent">+ Aba atual</button>
-      <button id="btnStart" class="primary">Iniciar do zero</button>
+      <button id="btnAddCurrent" data-i18n="pp_addCurrent">+ Current tab</button>
+      <button id="btnStart" class="primary" data-i18n="pp_start">Start from scratch</button>
     </div>
-    <p class="hint">Use a listagem filtrada pelo idioma de origem (ex.: “PT”). O processo roda na aba atual (se for do mesmo site) — mantenha-a visível em uma janela própria para evitar a lentidão de abas em segundo plano.</p>
+    <p class="hint" data-i18n="pp_tip"></p>
   </section>
 
   <section id="manualBox" hidden>
-    <h3>Editor de tradução aberto</h3>
+    <h3 data-i18n="pp_editorOpen">Translation editor open</h3>
     <div class="row">
-      <label>Origem <input id="mSource" size="6" /></label>
-      <label>Destino <input id="mTarget" size="6" /></label>
-      <button id="btnManual" class="primary">Traduzir esta página (sem salvar)</button>
+      <label><span data-i18n="pp_source">Source</span> <input id="mSource" size="6" /></label>
+      <label><span data-i18n="pp_target">Target</span> <input id="mTarget" size="6" /></label>
+      <button id="btnManual" class="primary" data-i18n="pp_translatePage">Translate this page (without saving)</button>
     </div>
     <div id="manualResult" class="hint"></div>
   </section>
 
   <section>
     <details id="skippedBox">
-      <summary>Ignorados (<span id="skippedCount">0</span>)</summary>
+      <summary><span data-i18n="pp_skippedTitle">Skipped</span> (<span id="skippedCount">0</span>)</summary>
       <ul id="skippedList"></ul>
-      <button id="btnClearSkipped">Limpar ignorados e tentativas</button>
+      <button id="btnClearSkipped" data-i18n="pp_clearSkipped">Clear skipped items and attempts</button>
     </details>
     <details open>
-      <summary>Log</summary>
+      <summary data-i18n="pp_log">Log</summary>
       <ul id="log"></ul>
-      <button id="btnClearLog">Limpar log</button>
+      <button id="btnClearLog" data-i18n="pp_clearLog">Clear log</button>
     </details>
   </section>
+
+  <footer class="credits">
+    <p><span data-i18n="ft_developed">developed with love by</span> <a href="https://github.com/Matheus2212/" target="_blank" rel="noopener noreferrer">Matheus Felipe Marques</a></p>
+    <p>
+      <a class="gh" href="https://github.com/Matheus2212/chrome-extension-wpml-autotranslate" target="_blank" rel="noopener noreferrer" data-i18n-title="ft_project">
+        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+        <span>Matheus2212/chrome-extension-wpml-autotranslate</span>
+      </a>
+    </p>
+  </footer>
 
   <script type="module" src="popup.js"></script>
 </body>

@@ -1,14 +1,7 @@
-import { getSettings } from '../shared.js';
+import { getSettings, t, applyI18n } from '../shared.js';
 
 const $ = (id) => document.getElementById(id);
 const send = (msg) => chrome.runtime.sendMessage(msg);
-const STATUS_LABEL = {
-  idle: 'parado',
-  running: 'executando',
-  paused: 'pausado',
-  waiting_retry: 'aguardando',
-  done: 'concluído'
-};
 
 let activeTab = null;
 let queueTouched = false;
@@ -16,26 +9,28 @@ let queueTouched = false;
 const isListingUrl = (u) => /\/wp-admin\/edit\.php/.test(u || '');
 
 function fmtTime(t) {
-  return new Date(t).toLocaleTimeString('pt-BR');
+  return new Date(t).toLocaleTimeString(document.documentElement.lang || undefined);
 }
 
 function render(s) {
   const badge = $('status');
-  badge.textContent = STATUS_LABEL[s.status] || s.status;
+  badge.textContent = t(`status_${s.status}`);
   badge.className = `badge ${s.status}`;
 
   let msg = s.message || '';
   if (s.status === 'waiting_retry' && s.retry?.nextAt) {
     const secs = Math.max(0, Math.round((s.retry.nextAt - Date.now()) / 1000));
-    msg = `${msg} (${secs}s)`;
+    msg = t('bg_retryIn', { s: secs }); // contagem regressiva ao vivo
   }
   $('message').textContent = msg;
 
   $('list').textContent = s.currentListUrl ? `${s.currentListUrl}  [${s.queueIndex + 1}/${s.queue.length}]` : '—';
-  $('page').textContent = s.pageInfo ? `${s.pageInfo.page || '?'} de ${s.pageInfo.total || '?'} (${s.pageInfo.postType})` : '—';
-  $('target').textContent = s.target ? `${s.target.title} → ${s.target.lang} (${s.phase}, tentativa ${s.target.attempt})` : s.phase || '—';
+  $('page').textContent = s.pageInfo ? t('pp_pageOf', { page: s.pageInfo.page || '?', total: s.pageInfo.total || '?', type: s.pageInfo.postType }) : '—';
+  $('target').textContent = s.target
+    ? t('pp_targetLine', { title: s.target.title, lang: s.target.lang, phase: t(`phase_${s.phase}`), n: s.target.attempt })
+    : s.phase && s.phase !== 'idle' ? t(`phase_${s.phase}`) : '—';
   const p = s.llmProgress;
-  $('llm').textContent = p && s.target ? `lote ${p.batch}/${p.batches} — ${p.done}/${p.total} textos` : '—';
+  $('llm').textContent = p && s.target ? t('pp_llmLine', p) : '—';
 
   $('sTranslated').textContent = s.stats.translated;
   $('sSkipped').textContent = s.stats.skipped;
@@ -89,17 +84,23 @@ async function act(msg) {
 }
 
 async function init() {
+  await getSettings(); // aplica o idioma da interface
+  applyI18n();
   [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
 
   $('openOptions').onclick = (e) => {
     e.preventDefault();
     chrome.runtime.openOptionsPage();
   };
+  $('openHelp').onclick = (e) => {
+    e.preventDefault();
+    chrome.tabs.create({ url: chrome.runtime.getURL('src/help/help.html') });
+  };
   $('queue').addEventListener('input', () => (queueTouched = true));
   $('btnPause').onclick = () => act({ type: 'pause' });
   $('btnResume').onclick = () => act({ type: 'resume' });
   $('btnRetryNow').onclick = () => act({ type: 'retryNow' });
-  $('btnStop').onclick = () => confirm('Encerrar o processo? (o progresso das traduções já salvas permanece no site)') && act({ type: 'stop' });
+  $('btnStop').onclick = () => confirm(t('pp_confirmStop')) && act({ type: 'stop' });
   $('btnClearSkipped').onclick = () => act({ type: 'clearSkipped' });
   $('btnClearLog').onclick = () => act({ type: 'clearLog' });
 
@@ -113,9 +114,9 @@ async function init() {
 
   $('btnStart').onclick = async () => {
     const urls = $('queue').value.split('\n').map((l) => l.trim()).filter(Boolean);
-    if (!urls.length) return alert('Informe ao menos uma URL de listagem do wp-admin.');
+    if (!urls.length) return alert(t('pp_needUrl'));
     const bad = urls.filter((u) => !isListingUrl(u));
-    if (bad.length && !confirm(`Estas URLs não parecem listagens (edit.php):\n${bad.join('\n')}\n\nContinuar mesmo assim?`)) return;
+    if (bad.length && !confirm(t('pp_notListing', { urls: bad.join('\n') }))) return;
     let tabId = null;
     try {
       if (activeTab?.url && new URL(activeTab.url).origin === new URL(urls[0]).origin) tabId = activeTab.id;
@@ -136,14 +137,14 @@ async function init() {
       $('mTarget').value = info.langs.target || '';
       $('btnManual').onclick = async () => {
         const target = { sourceLang: $('mSource').value.trim(), lang: $('mTarget').value.trim() };
-        if (!target.lang) return alert('Informe o idioma de destino (ex.: en).');
-        $('manualResult').textContent = 'Traduzindo…';
+        if (!target.lang) return alert(t('pp_needTarget'));
+        $('manualResult').textContent = t('pp_translatingNow');
         $('btnManual').disabled = true;
         const r = await chrome.tabs.sendMessage(activeTab.id, { type: 'manualTranslate', target, settings: await getSettings() });
         $('btnManual').disabled = false;
         $('manualResult').textContent = r?.ok
-          ? `Pronto: ${r.translated} de ${r.fields} campos traduzidos. Revise e salve no editor.`
-          : `Erro (${r?.stage || '?'}): ${r?.error || 'sem resposta'}`;
+          ? t('pp_manualDone', { n: r.translated, total: r.fields })
+          : t('pp_manualError', { stage: r?.stage || '?', error: r?.error || t('pp_noResponse') });
       };
     }
   } catch {

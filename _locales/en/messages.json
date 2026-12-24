@@ -1,0 +1,10 @@
+{
+  "extName": {
+    "message": "WPML Auto Translate (LLM)",
+    "description": "Extension name"
+  },
+  "extDescription": {
+    "message": "Creates missing WPML translations from wp-admin listings, using the classic translation editor and a local or remote LLM.",
+    "description": "Extension description (max. 132 characters)"
+  }
+}

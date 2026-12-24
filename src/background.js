@@ -1,7 +1,7 @@
 // Orquestrador: mantém o estado do processo em chrome.storage.local (sobrevive a
 // quedas do site, do service worker e do navegador) e decide o próximo passo
 // a cada página carregada na aba do processo.
-import { getSettings, mergeSettings, langName, normLang, parseLangList } from './shared.js';
+import { getSettings, mergeSettings, langName, normLang, parseLangList, t as tr } from './shared.js';
 import { translateTexts, testConnection, needsTranslation } from './llm.js';
 import * as tm from './tm.js';
 
@@ -113,7 +113,7 @@ function nav(s, st, url, delay = 0) {
         if (s2.status !== 'running') return;
         s2.status = 'paused';
         s2.deadline = null;
-        s2.message = 'A aba do processo não existe mais. Clique em "Retomar" para continuar em uma nova aba.';
+        s2.message = tr('bg_tabGone');
         log(s2, 'error', s2.message);
       });
     }
@@ -126,17 +126,17 @@ function failure(s, st, reason) {
   s.retry.count = (s.retry.count || 0) + 1;
   s.lastError = reason;
   s.deadline = null;
-  log(s, 'error', `${reason} (falha ${s.retry.count}/${st.maxRetries})`);
+  log(s, 'error', tr('bg_failureCount', { reason, n: s.retry.count, max: st.maxRetries }));
   if (s.retry.count > st.maxRetries) {
     s.status = 'paused';
-    s.message = `Pausado após ${st.maxRetries} falhas consecutivas. Último erro: ${reason}. Clique em "Retomar" quando o site/LLM estiver estável.`;
+    s.message = tr('bg_pausedAfterFailures', { max: st.maxRetries, reason });
     chrome.alarms.clear('retry');
     return;
   }
   const delay = Math.min(st.backoffBaseSec * 2 ** (s.retry.count - 1), st.backoffMaxSec) * 1000;
   s.status = 'waiting_retry';
   s.retry.nextAt = Date.now() + delay;
-  s.message = `Instabilidade detectada. Nova tentativa em ${Math.round(delay / 1000)}s.`;
+  s.message = tr('bg_retryIn', { s: Math.round(delay / 1000) });
   chrome.alarms.create('retry', { when: s.retry.nextAt });
   if (delay < 25000) setTimeout(() => doRetry(), delay + 100);
 }
@@ -161,8 +161,8 @@ function doRetry(force = false) {
     s.status = 'running';
     s.phase = 'listing';
     s.target = null;
-    s.message = 'Retomando de onde parou…';
-    log(s, 'info', `Retomando: ${s.currentListUrl}`);
+    s.message = tr('bg_resuming');
+    log(s, 'info', tr('bg_resumingLog', { url: s.currentListUrl }));
     await ensureTab(s, s.currentListUrl);
     nav(s, st, s.currentListUrl, 0);
   });
@@ -172,7 +172,7 @@ function finalizeSuccess(s) {
   if (s.target) {
     s.stats.translated++;
     delete s.itemErrors[s.target.key];
-    log(s, 'success', `Tradução salva: "${s.target.title}" → ${s.target.lang}`);
+    log(s, 'success', tr('bg_savedLog', { title: s.target.title, lang: s.target.lang }));
   }
   s.target = null;
   s.llmProgress = null;
@@ -184,7 +184,7 @@ function skipItem(s, item, reason) {
   if (!item || s.skipped[item.key]) return;
   s.skipped[item.key] = { reason, title: item.title, lang: item.lang, url: item.href, at: Date.now() };
   s.stats.skipped++;
-  log(s, 'warn', `Ignorado: "${item.title}" → ${item.lang}: ${reason}`);
+  log(s, 'warn', tr('bg_skippedLog', { title: item.title, lang: item.lang, reason }));
 }
 
 // ---------------------------------------------------------------- páginas
@@ -195,14 +195,14 @@ function onListing(s, st, msg) {
   if (s.phase === 'saving' || s.phase === 'returning') {
     finalizeSuccess(s);
   } else if ((s.phase === 'editing' || s.phase === 'translating') && s.target) {
-    log(s, 'warn', `Voltou à listagem sem concluir "${s.target.title}" → ${s.target.lang}.`);
+    log(s, 'warn', tr('bg_backWithoutFinish', { title: s.target.title, lang: s.target.lang }));
     s.target = null;
   }
 
   if (!sameListing(msg.url, s.currentListUrl)) {
     if (s.lastNavUrl && sameListing(s.lastNavUrl, s.currentListUrl) && s.phase === 'listing') {
       // Navegamos para a listagem e o WordPress redirecionou: adota a URL final.
-      log(s, 'info', `Listagem redirecionada; usando ${msg.url}`);
+      log(s, 'info', tr('bg_listingRedirected', { url: msg.url }));
       s.currentListUrl = msg.url;
     } else {
       s.phase = 'listing';
@@ -222,12 +222,12 @@ function onListing(s, st, msg) {
     if (s.skipped[it.key]) continue;
     const src = it.sourceLang || L.listLang || st.defaultSourceLang;
     if (normLang(it.lang) === normLang(src)) {
-      skipItem(s, it, `Idioma de destino detectado (${it.lang}) é igual ao de origem; verifique a coluna de idiomas desta listagem.`);
+      skipItem(s, it, tr('bg_sameLang', { lang: it.lang }));
       continue;
     }
     const n = (s.attempts[it.key] || 0) + 1;
     if (n > st.maxAttemptsPerItem) {
-      skipItem(s, it, s.itemErrors[it.key] || 'Número máximo de tentativas excedido');
+      skipItem(s, it, s.itemErrors[it.key] || tr('bg_maxAttempts'));
       continue;
     }
     s.attempts[it.key] = n;
@@ -238,7 +238,7 @@ function onListing(s, st, msg) {
     };
     s.phase = 'editing';
     s.llmProgress = null;
-    log(s, 'info', `Abrindo editor: "${it.title}" → ${it.lang} (${it.status}, tentativa ${n})`);
+    log(s, 'info', tr('bg_openingEditor', { title: it.title, lang: it.lang, status: tr(`tst_${it.status.replace('-', '_')}`), n }));
     nav(s, st, it.href, st.actionDelayMs);
     return;
   }
@@ -248,7 +248,7 @@ function onListing(s, st, msg) {
     s.stats.pages++;
     s.retry.count = 0;
     s.currentListUrl = L.nextPageUrl;
-    log(s, 'info', `Página ${L.pageNum || '?'} concluída. Indo para a próxima.`);
+    log(s, 'info', tr('bg_pageDone', { page: L.pageNum || '?' }));
     nav(s, st, L.nextPageUrl, st.actionDelayMs);
     return;
   }
@@ -259,7 +259,7 @@ function onListing(s, st, msg) {
     s.retry.count = 0;
     s.currentListUrl = s.queue[s.queueIndex];
     s.pageInfo = null;
-    log(s, 'info', `Listagem concluída. Próxima da fila: ${s.currentListUrl}`);
+    log(s, 'info', tr('bg_listingDone', { url: s.currentListUrl }));
     nav(s, st, s.currentListUrl, st.actionDelayMs);
     return;
   }
@@ -267,8 +267,8 @@ function onListing(s, st, msg) {
   s.status = 'done';
   s.phase = 'idle';
   s.deadline = null;
-  s.message = 'Processo concluído.';
-  log(s, 'success', `Concluído. Traduções: ${s.stats.translated}, ignorados: ${s.stats.skipped}, falhas: ${s.stats.failed}.`);
+  s.message = tr('bg_processDone');
+  log(s, 'success', tr('bg_doneSummary', { translated: s.stats.translated, skipped: s.stats.skipped, failed: s.stats.failed }));
 }
 
 function onEditor(s, st) {
@@ -289,7 +289,7 @@ function onOtherAdmin(s, st, msg) {
   if (s.phase === 'saving' || s.phase === 'returning') {
     finalizeSuccess(s);
   } else if ((s.phase === 'editing' || s.phase === 'translating') && s.target) {
-    skipItem(s, s.target, `O link não abriu o editor de tradução clássico (${msg.url}). Verifique se o WPML está configurado para o editor clássico.`);
+    skipItem(s, s.target, tr('bg_notClassicEditor', { url: msg.url }));
     s.target = null;
   }
   s.phase = 'returning';
@@ -306,11 +306,11 @@ async function onHello(msg, tabId) {
       case 'login':
         s.status = 'paused';
         s.deadline = null;
-        s.message = 'Sessão do WordPress expirada. Faça login nesta aba e clique em "Retomar".';
+        s.message = tr('bg_sessionExpired');
         log(s, 'error', s.message);
         return { cmd: 'none' };
       case 'error':
-        failure(s, st, `Página de erro do servidor: "${msg.title || ''}" (${msg.url})`);
+        failure(s, st, tr('bg_serverErrorPage', { title: msg.title || '', url: msg.url }));
         return { cmd: 'none' };
       case 'listing':
         onListing(s, st, msg);
@@ -343,7 +343,7 @@ async function onEditorResult(msg, tabId) {
       s.status = 'paused';
       s.phase = 'saving'; // ao retomar e voltar à listagem, conta como concluído
       s.deadline = null;
-      s.message = 'Tradução preenchida (salvamento automático desativado). Revise, salve no editor e clique em "Retomar".';
+      s.message = tr('bg_reviewPaused');
       log(s, 'info', s.message);
       return;
     }
@@ -354,6 +354,7 @@ async function onEditorResult(msg, tabId) {
       return;
     }
     const t = s.target;
+    const itemErr = tr('bg_itemError', { title: t?.title, lang: t?.lang, stage: msg.stage, error: msg.error });
     s.stats.failed++;
     if (t) s.itemErrors[t.key] = msg.error;
     s.target = null;
@@ -364,17 +365,17 @@ async function onEditorResult(msg, tabId) {
       s.status = 'paused';
       s.deadline = null;
       s.lastError = msg.error;
-      s.message = `Pausado: ${msg.error}`;
+      s.message = tr('bg_pausedWith', { error: msg.error });
       chrome.alarms.clear('retry');
-      log(s, 'error', `Erro em "${t?.title}" → ${t?.lang} [${msg.stage}]: ${msg.error}`);
+      log(s, 'error', itemErr);
       return;
     }
     if (msg.retryable) {
       // Problema de infraestrutura: não "queima" a tentativa do item.
       if (t && s.attempts[t.key]) s.attempts[t.key]--;
-      failure(s, st, `Erro em "${t?.title}" → ${t?.lang} [${msg.stage}]: ${msg.error}`);
+      failure(s, st, itemErr);
     } else {
-      log(s, 'error', `Erro em "${t?.title}" → ${t?.lang} [${msg.stage}]: ${msg.error}`);
+      log(s, 'error', itemErr);
       nav(s, st, s.currentListUrl, st.actionDelayMs);
     }
   });
@@ -392,7 +393,7 @@ function extendDeadline(tabId, ms, progress) {
 
 async function start(msg) {
   const urls = (msg.urls || []).map((u) => String(u).trim()).filter(Boolean);
-  if (!urls.length) throw new Error('Informe ao menos uma URL de listagem.');
+  if (!urls.length) throw new Error(tr('bg_needUrl'));
   for (const u of urls) new URL(u); // valida
   return mutate(async (s, st) => {
     const keepLog = s.log;
@@ -406,7 +407,7 @@ async function start(msg) {
     s.stats.startedAt = Date.now();
     s.tabId = msg.tabId ?? null;
     await ensureTab(s, urls[0]);
-    log(s, 'info', `Iniciado com ${urls.length} listagem(ns).`);
+    log(s, 'info', tr('bg_startedWith', { n: urls.length }));
     nav(s, st, urls[0], 0);
     ensureWatchdog();
   });
@@ -414,7 +415,7 @@ async function start(msg) {
 
 async function resume() {
   return mutate(async (s, st) => {
-    if (!s.currentListUrl) throw new Error('Não há processo salvo para retomar.');
+    if (!s.currentListUrl) throw new Error(tr('bg_nothingToResume'));
     s.status = 'running';
     s.retry = { count: 0, nextAt: null };
     if (s.phase !== 'saving') {
@@ -424,7 +425,7 @@ async function resume() {
     s.message = '';
     chrome.alarms.clear('retry');
     await ensureTab(s, s.currentListUrl);
-    log(s, 'info', `Retomado a partir de ${s.currentListUrl}`);
+    log(s, 'info', tr('bg_resumedFrom', { url: s.currentListUrl }));
     nav(s, st, s.currentListUrl, 0);
     ensureWatchdog();
   });
@@ -435,7 +436,7 @@ async function pause(reason) {
     if (!['running', 'waiting_retry'].includes(s.status)) return;
     s.status = 'paused';
     s.deadline = null;
-    s.message = reason || 'Pausado pelo usuário.';
+    s.message = reason || tr('bg_pausedByUser');
     chrome.alarms.clear('retry');
     log(s, 'info', s.message);
   });
@@ -447,7 +448,7 @@ async function stop() {
     s.phase = 'idle';
     s.deadline = null;
     s.target = null;
-    s.message = 'Processo encerrado.';
+    s.message = tr('bg_processStopped');
     chrome.alarms.clear('retry');
     log(s, 'info', s.message);
   });
@@ -540,7 +541,7 @@ async function handle(msg, sender) {
         s.skipped = {};
         s.attempts = {};
         s.itemErrors = {};
-        log(s, 'info', 'Lista de ignorados/tentativas limpa.');
+        log(s, 'info', tr('bg_skippedCleared'));
       });
       return { ok: true };
     case 'clearLog':
@@ -556,7 +557,7 @@ async function handle(msg, sender) {
       }
     }
     default:
-      return { error: 'mensagem desconhecida' };
+      return { error: tr('bg_unknownMessage') };
   }
 }
 
@@ -581,8 +582,8 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
   if (s.status === 'running' && s.deadline && Date.now() > s.deadline) {
     await mutate((s2, st) => {
       if (s2.status !== 'running' || !s2.deadline || Date.now() <= s2.deadline) return;
-      if (s2.target && s2.phase === 'translating') s2.itemErrors[s2.target.key] = 'Tempo esgotado no editor';
-      failure(s2, st, `Tempo esgotado aguardando a página (fase: ${s2.phase})`);
+      if (s2.target && s2.phase === 'translating') s2.itemErrors[s2.target.key] = tr('bg_editorTimeout');
+      failure(s2, st, tr('bg_pageTimeout', { phase: tr(`phase_${s2.phase}`) }));
     });
   }
 });
@@ -594,7 +595,7 @@ chrome.webNavigation.onErrorOccurred.addListener(async (d) => {
   if (s.status !== 'running' || s.tabId !== d.tabId) return;
   await mutate((s2, st) => {
     if (s2.status !== 'running' || s2.tabId !== d.tabId) return;
-    failure(s2, st, `Erro de rede ao carregar ${d.url}: ${d.error}`);
+    failure(s2, st, tr('bg_networkError', { url: d.url, error: d.error }));
   });
 });
 
@@ -613,12 +614,12 @@ chrome.tabs.onUpdated.addListener(async (tabId, info) => {
   await mutate((s2, st) => {
     if (s2.status !== 'running' || s2.tabId !== tabId) return;
     if ((s2.phase === 'editing' || s2.phase === 'translating') && s2.target) {
-      skipItem(s2, s2.target, `Redirecionou para fora do site (${origin}); provavelmente o editor avançado (ATE).`);
+      skipItem(s2, s2.target, tr('bg_leftSiteSkip', { origin }));
       s2.target = null;
       s2.phase = 'returning';
       nav(s2, st, s2.currentListUrl, st.actionDelayMs);
     } else if (s2.phase !== 'returning') {
-      failure(s2, st, `A aba saiu do site para ${origin}`);
+      failure(s2, st, tr('bg_leftSite', { origin }));
     }
   });
 });
@@ -626,7 +627,8 @@ chrome.tabs.onUpdated.addListener(async (tabId, info) => {
 chrome.tabs.onRemoved.addListener(async (tabId) => {
   const s = await load();
   if (s.tabId === tabId && ['running', 'waiting_retry'].includes(s.status)) {
-    await pause('A aba do processo foi fechada. Clique em "Retomar" para continuar em uma nova aba.');
+    await getSettings(); // aplica o idioma da interface
+    await pause(tr('bg_tabClosed'));
   }
 });
 
@@ -637,11 +639,15 @@ chrome.runtime.onStartup.addListener(async () => {
       s.status = 'paused';
       s.deadline = null;
       s.tabId = null;
-      s.message = 'O navegador foi reiniciado. Clique em "Retomar" para continuar de onde parou.';
+      s.message = tr('bg_browserRestarted');
       log(s, 'info', s.message);
     }
   });
 });
 
-chrome.runtime.onInstalled.addListener(ensureWatchdog);
+chrome.runtime.onInstalled.addListener((details) => {
+  ensureWatchdog();
+  // Primeira instalação: abre o tutorial "Como instalar e usar".
+  if (details.reason === 'install') chrome.tabs.create({ url: chrome.runtime.getURL('src/help/help.html') });
+});
 ensureWatchdog();

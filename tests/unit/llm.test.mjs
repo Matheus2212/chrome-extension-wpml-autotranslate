@@ -28,7 +28,7 @@ const echo = (body, res) => {
   json(res, 200, { choices: [{ message: { content: JSON.stringify({ translations: arr.map((t) => `EN:${t}`) }) }, finish_reason: 'stop' }] });
 };
 const opts = (over = {}) => ({
-  settings: mergeSettings({ llmUrl: `http://127.0.0.1:${PORT}/v1/chat/completions`, ...over }),
+  settings: mergeSettings({ uiLanguage: 'pt-BR', llmUrl: `http://127.0.0.1:${PORT}/v1/chat/completions`, ...over }),
   sourceLang: 'pt-br', targetLang: 'en', sourceName: 'Portuguese', targetName: 'English'
 });
 

@@ -36,6 +36,7 @@ async function main() {
 
     await ext.evaluate((port) => chrome.storage.local.set({
       settings: {
+        uiLanguage: 'pt-BR', // as verificações do log abaixo usam as mensagens em português
         llmUrl: `http://127.0.0.1:${port}/v1/chat/completions`,
         llmToken: 'test-token',
         jsonMode: true,

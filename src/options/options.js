@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS, DEFAULT_SYSTEM_PROMPT, DEFAULT_USER_PROMPT, getSettings, saveSettings } from '../shared.js';
+import { DEFAULT_SETTINGS, DEFAULT_SYSTEM_PROMPT, DEFAULT_USER_PROMPT, getSettings, saveSettings, t, setLang, applyI18n } from '../shared.js';
 
 const form = document.querySelector('main');
 const fields = () => [...form.querySelectorAll('[name]')];
@@ -26,7 +26,7 @@ function read() {
       try {
         s.languageNames = JSON.parse(el.value || '{}');
       } catch {
-        throw new Error('“Nomes dos idiomas” não é um JSON válido.');
+        throw new Error(t('op_errLangNames'));
       }
     } else if (el.name === 'extraBody') {
       const v = el.value.trim();
@@ -35,7 +35,7 @@ function read() {
           const o = JSON.parse(v);
           if (!o || typeof o !== 'object' || Array.isArray(o)) throw new Error();
         } catch {
-          throw new Error('“Parâmetros extras” precisa ser um objeto JSON, ex.: {"reasoning_effort": "none"}.');
+          throw new Error(t('op_errExtra'));
         }
       }
       s.extraBody = v;
@@ -55,14 +55,14 @@ function flash(text, color = '#00a32a') {
 document.getElementById('btnSave').onclick = async () => {
   try {
     await saveSettings(read());
-    flash('Salvo!');
+    flash(t('op_saved'));
   } catch (e) {
     flash(e.message, '#d63638');
   }
 };
 
 document.getElementById('btnDefaults').onclick = () => {
-  if (confirm('Restaurar todas as configurações padrão? (clique em Salvar para confirmar)')) fill(DEFAULT_SETTINGS);
+  if (confirm(t('op_confirmDefaults'))) fill(DEFAULT_SETTINGS);
 };
 
 document.getElementById('btnResetPrompts').onclick = () => {
@@ -77,28 +77,38 @@ form.querySelector('[name="llmMode"]').addEventListener('change', (e) => {
 
 document.getElementById('btnTest').onclick = async () => {
   const out = document.getElementById('testResult');
-  out.textContent = 'Testando…';
+  out.textContent = t('op_testing');
   try {
     const r = await chrome.runtime.sendMessage({ type: 'testLLM', settings: read() });
     out.textContent = r.ok
-      ? `OK em ${r.ms} ms\n\n` + r.input.map((t, i) => `• ${t}\n  → ${r.output[i]}`).join('\n')
-      : `Erro: ${r.error}`;
+      ? `${t('op_testOk', { ms: r.ms })}\n\n` + r.input.map((x, i) => `• ${x}\n  → ${r.output[i]}`).join('\n')
+      : t('op_testErr', { error: r.error });
   } catch (e) {
-    out.textContent = `Erro: ${e.message || e}`;
+    out.textContent = t('op_testErr', { error: e.message || e });
   }
 };
 
 async function showTmStats() {
   const st = await chrome.runtime.sendMessage({ type: 'tmStats' });
   const parts = Object.entries(st || {}).map(([k, n]) => `${k.replace('|', ' → ')}: ${n}`);
-  document.getElementById('tmStats').textContent = parts.length ? `Memória: ${parts.join(', ')}` : 'Memória vazia';
+  document.getElementById('tmStats').textContent = parts.length ? t('op_tmStats', { list: parts.join(', ') }) : t('op_tmEmpty');
 }
 
 document.getElementById('btnClearTM').onclick = async () => {
-  if (!confirm('Apagar todas as traduções guardadas na memória?')) return;
+  if (!confirm(t('op_confirmClearTM'))) return;
   await chrome.runtime.sendMessage({ type: 'tmClear' });
   showTmStats();
 };
 
-getSettings().then(fill);
-showTmStats();
+// Troca o idioma da página na hora (vale para o resto da extensão depois de Salvar).
+form.querySelector('[name="uiLanguage"]').addEventListener('change', (e) => {
+  setLang(e.target.value);
+  applyI18n();
+  showTmStats();
+});
+
+getSettings().then((s) => {
+  applyI18n();
+  fill(s);
+  showTmStats();
+});

@@ -32,6 +32,14 @@ Extensão do Chrome (Manifest V3) que percorre as listagens do `wp-admin` (posts
 2. **Carregar sem compactação** → selecione a pasta deste repositório.
 3. Abra as **Configurações** da extensão (ícone → ⚙) e configure a LLM.
 
+Na primeira instalação a extensão abre o tutorial **Como instalar e usar** (também acessível pelo popup e pelas configurações, em `src/help/help.html`).
+
+### Idiomas da interface
+
+A interface (popup, configurações, tutorial, avisos no editor e log) está em **português, inglês e espanhol**. Em **Configurações → Idioma da interface**, "Automático" segue o idioma do navegador (o que não for português nem espanhol fica em inglês). O nome e a descrição da extensão na Chrome Web Store vêm de `_locales/`.
+
+Para adicionar um idioma: copie `src/locales/en.js`, traduza os valores, registre o arquivo em `src/shared.js` e no `content_scripts` do `manifest.json`, acrescente a opção em `src/options/options.html` e o mapeamento em `resolveLang` (`src/i18n.js`). O teste `tests/unit/i18n.test.mjs` acusa chaves ou placeholders faltando.
+
 ### Requisitos no WordPress
 
 - WPML → Configurações → **Editor de tradução**: selecione o **Editor de tradução clássico** (o ATE abre em domínio externo e é ignorado).
@@ -85,6 +93,12 @@ Outros ajustes que costumam pesar mais:
 - Para revisar antes de salvar, desmarque **Salvar automaticamente**: a extensão preenche, pausa, você revisa e salva, e depois clica em **Retomar**.
 - Se o seu WPML usar outros seletores para os botões, ajuste em **Seletores do editor (avançado)**.
 
+## Publicação na Chrome Web Store
+
+- [`store/LISTING.md`](store/LISTING.md): descrições nos três idiomas, justificativas das permissões, práticas de privacidade e o comando para gerar o ZIP.
+- [`store/screenshots/`](store/screenshots/): capturas 1280×800 e bloco promocional 440×280 por idioma, gerados por `store/generate.js` a partir da extensão real.
+- [`PRIVACY.md`](PRIVACY.md): política de privacidade (URL exigida pela loja).
+
 ## Testes
 
 Teste de ponta a ponta com Playwright: carrega a extensão no Chromium e roda um processo completo contra um WordPress/WPML simulado (listagem paginada, editor clássico renderizado via JS, TinyMCE e jQuery falsos) e uma LLM falsa compatível com OpenAI.
@@ -107,10 +121,15 @@ manifest.json
 src/background.js       orquestrador (máquina de estados, retomada, backoff, watchdog)
 src/llm.js              cliente da LLM (lotes, validação, parsing tolerante)
 src/tm.js               memória de tradução
-src/shared.js           configurações padrão
+src/shared.js           configurações padrão e acesso às traduções da interface
+src/i18n.js             tradução da interface (t, setLang, applyI18n)
+src/locales/            textos da interface: pt-BR, en, es
+_locales/               nome e descrição da extensão (Chrome Web Store)
+src/help/               tutorial "Como instalar e usar"
 src/content/content.js  leitura da listagem + automação do editor clássico
 src/content/bridge.js   roda no contexto da página (TinyMCE / jQuery)
 src/popup/              interface do ícone
 src/options/            configurações
 tests/e2e/              mock do WordPress/WPML/LLM e teste de ponta a ponta
+tests/unit/             cliente da LLM e consistência das traduções
 ```

@@ -5,6 +5,8 @@
   window.__wpmlAutoTranslateLoaded = true;
 
   const CH = 'wpml-autotranslate-ext';
+  // Tradução da interface: src/locales/*.js e src/i18n.js são carregados antes deste arquivo.
+  const { t: tr, setLang } = globalThis.WPMLAT_I18N;
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const htmlToText = (s) =>
     String(s || '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
@@ -249,7 +251,7 @@
       await sleep(500);
     }
     if (!document.querySelectorAll(TRANSLATED_SEL).length) {
-      throw new FlowError('O editor de tradução clássico não carregou (nenhum campo .translated_value encontrado).');
+      throw new FlowError(tr('ct_editorNotLoaded'));
     }
     // Aguarda só os editores TinyMCE que já existem e ainda não inicializaram
     // (um <textarea> escondido sem editor não segura o processo).
@@ -367,7 +369,7 @@
     const btn =
       findButton([st.saveButtonSelector, '#icl_tm_save_and_close'], /salvar e fechar|save (&|and) close|guardar y cerrar/i) ||
       findButton([st.saveFallbackSelector, '#icl_tm_save', 'input[name="save"]'], /^(salvar|save|guardar)$/i);
-    if (!btn) throw new FlowError('Botão de salvar não encontrado no editor (ajuste o seletor nas configurações).');
+    if (!btn) throw new FlowError(tr('ct_saveButtonNotFound'));
 
     const errorsBefore = new Set(visibleErrors());
     await bridge('disableBeforeUnload');
@@ -388,17 +390,13 @@
           // Erro fatal de PHP no salvamento: é deste post (plugin, memória, conteúdo), não queda do site.
           // Não repete em backoff: conta a tentativa e segue; na volta à listagem, se o WPML
           // chegou a salvar, o item já aparece concluído.
-          throw new FlowError(
-            `O WordPress deu erro fatal ao salvar (HTTP ${ev.status}: "${msg}"). ` +
-              'Veja o erro real em wp-content/debug.log (ative WP_DEBUG e WP_DEBUG_LOG) ou tente salvar este item manualmente.',
-            false
-          );
+          throw new FlowError(tr('ct_wpFatal', { status: ev.status, msg }), false);
         }
         const retryable = ev.status === 0 || ev.status >= 500 || ev.status === 429;
-        throw new FlowError(`Falha ao salvar (HTTP ${ev.status}): ${msg}`, retryable);
+        throw new FlowError(tr('ct_saveFailed', { status: ev.status, msg }), retryable);
       }
       const newErr = visibleErrors().find((t) => !errorsBefore.has(t));
-      if (newErr && Date.now() - started > 1500) throw new FlowError(`O editor exibiu um erro ao salvar: ${newErr.slice(0, 300)}`);
+      if (newErr && Date.now() - started > 1500) throw new FlowError(tr('ct_editorShowedError', { msg: newErr.slice(0, 300) }));
       const savingEl = [...document.querySelectorAll('.js-saving-message, .wpml-saving, .js-saving, .spinner.is-active')].find(isVisible);
       if (savingEl) {
         sawSaving = true;
@@ -410,7 +408,7 @@
         if (Date.now() - idleSince > 3000) return { ok: true, heuristic: true };
       }
     }
-    throw new FlowError('Tempo esgotado aguardando o salvamento da tradução.');
+    throw new FlowError(tr('ct_saveTimeout'));
   }
 
   // Agrupa textos em lotes (mesma regra do cliente da LLM).
@@ -463,8 +461,8 @@
     let next = 0;
     let failure = null;
     const label = () =>
-      `traduzindo ${todo.length} de ${totalFields} campos (${target.sourceLang} → ${target.lang}): lote ${done}/${batches.length} pronto, ${filled} campos preenchidos` +
-      (Object.keys(hits).length ? `, ${Object.keys(hits).length} da memória` : '') + '…';
+      tr('ct_stTranslating', { todo: todo.length, total: totalFields, src: target.sourceLang, tgt: target.lang, done, batches: batches.length, filled }) +
+      (Object.keys(hits).length ? tr('ct_stFromMemory', { n: Object.keys(hits).length }) : '') + '…';
     showStatus(label(), 'info', { timer: true });
 
     const worker = async () => {
@@ -473,11 +471,11 @@
         const texts = batches[b];
         const r = await send({ type: 'llm', auto, texts, ...route, progress: { batch: done + 1, batches: batches.length, done: filled, total: todo.length } });
         if (failure) return;
-        if (!r) failure = new FlowError('Sem resposta do service worker da extensão.', true);
-        else if (r.aborted) failure = Object.assign(new FlowError('Processo pausado.'), { aborted: true });
+        if (!r) failure = new FlowError(tr('ct_noWorker'), true);
+        else if (r.aborted) failure = Object.assign(new FlowError(tr('ct_paused')), { aborted: true });
         else if (r.error) failure = new FlowError(r.error, r.retryable, r.pauseJob);
         else if (!Array.isArray(r.translations) || r.translations.length !== texts.length) {
-          failure = new FlowError('Quantidade de traduções diferente da quantidade de campos.');
+          failure = new FlowError(tr('ct_countMismatch'));
         }
         if (failure) return;
         for (let k = 0; k < texts.length; k++) await fill(texts[k], r.translations[k]);
@@ -491,18 +489,19 @@
 
   let running = false;
   async function runEditor(target, st, { auto }) {
-    if (running) return { ok: false, error: 'Já existe uma tradução em andamento nesta página.' };
+    if (st && 'uiLanguage' in st) setLang(st.uiLanguage);
+    if (running) return { ok: false, error: tr('ct_alreadyRunning') };
     running = true;
     currentKey = target?.key || null;
     let stage = 'load';
     const hb = auto ? setInterval(() => send({ type: 'heartbeat', stage }), 15000) : null;
     try {
-      showStatus('aguardando o editor carregar…', 'info', { timer: true });
+      showStatus(tr('ct_stWaitingEditor'), 'info', { timer: true });
       await waitForEditor(st);
       stage = 'collect';
       dbg('etapa', stage);
       const fields = await collectFields();
-      if (!fields.length) throw new FlowError('Nenhum par de campos original/tradução encontrado no editor.');
+      if (!fields.length) throw new FlowError(tr('ct_noFieldPairs'));
       dbg('campos', fields.length, fields.map((f) => f.transEl.id || f.transEl.name));
 
       const todo = fields.filter((f) => {
@@ -528,7 +527,7 @@
       if (auto) {
         if (st.autoSave) {
           stage = 'save';
-        showStatus('salvando…', 'info', { timer: true });
+        showStatus(tr('ct_stSaving'), 'info', { timer: true });
         dbg('etapa', stage);
           await send({ type: 'editorProgress', stage: 'saving', key: currentKey });
           autoSaveInFlight = true;
@@ -546,15 +545,15 @@
           await send({ type: 'editorResult', ok: true, review: true, key: currentKey });
         }
       }
-      showStatus(`pronto: ${todo.length} campos traduzidos${auto && st.autoSave ? ', salvo' : ' — revise e salve'}.`, 'success');
+      showStatus(tr(auto && st.autoSave ? 'ct_stDoneSaved' : 'ct_stDoneReview', { n: todo.length }), 'success');
       return { ok: true, fields: fields.length, translated: todo.length };
     } catch (e) {
       if (e?.aborted) {
-        showStatus('processo pausado; o que já foi traduzido ficou nos campos.', 'error');
+        showStatus(tr('ct_stPausedKept'), 'error');
         return { ok: false, aborted: true };
       }
       const error = e?.message || String(e);
-      showStatus(`erro na etapa "${stage}": ${error}`, 'error');
+      showStatus(tr('ct_stError', { stage, error }), 'error');
       if (auto) await send({ type: 'editorResult', ok: false, error, retryable: !!e.retryable, pauseJob: !!e.pauseJob, stage, key: currentKey });
       return { ok: false, error, stage };
     } finally {
@@ -587,6 +586,12 @@
   });
 
   async function main() {
+    try {
+      const { settings } = await chrome.storage.local.get('settings');
+      setLang(settings && settings.uiLanguage);
+    } catch (e) {
+      setLang('auto');
+    }
     let pageType = detectPageType();
     if (pageType === 'admin') {
       // O editor clássico é renderizado via JS: dá um tempo antes de concluir que não é ele.
@@ -603,9 +608,9 @@
     const res = await send(hello);
     dbg('página', pageType, '→', res?.cmd);
     if (pageType === 'editor' && res?.cmd === 'none') {
-      if (res.reason === 'paused') showStatus('processo pausado — clique em "Retomar" no popup (ou use "Traduzir esta página").', 'error');
-      else if (res.reason === 'waiting_retry') showStatus('processo aguardando nova tentativa (veja o popup).');
-      else if (res.reason === 'other-tab') showStatus('o processo está rodando em outra aba.');
+      if (res.reason === 'paused') showStatus(tr('ct_stPausedHint'), 'error');
+      else if (res.reason === 'waiting_retry') showStatus(tr('ct_stWaitingRetry'));
+      else if (res.reason === 'other-tab') showStatus(tr('ct_stOtherTab'));
     }
     if (res?.cmd === 'translate') await runEditor(res.target, res.settings, { auto: true });
   }

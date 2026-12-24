@@ -19,3 +19,12 @@ button.primary { background: #2271b1; color: #fff; }
 pre { white-space: pre-wrap; word-break: break-word; background: #f6f7f7; padding: 8px; font-size: 12px; max-height: 300px; overflow: auto; }
 pre:empty { display: none; }
 .hint { color: #646970; font-size: 12px; }
+
+/* topo e créditos */
+.top { display: flex; align-items: baseline; gap: 16px; }
+.top a { margin-left: auto; color: #2271b1; text-decoration: none; white-space: nowrap; }
+.credits { margin-top: 24px; padding-top: 12px; border-top: 1px solid #dcdcde; text-align: center; font-size: 13px; color: #646970; }
+.credits p { margin: 4px 0; }
+.credits a { color: #2271b1; text-decoration: none; }
+.credits a:hover { text-decoration: underline; }
+.credits .gh { display: inline-flex; align-items: center; gap: 6px; color: #1d2327; }
