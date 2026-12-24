@@ -1,4 +1,14 @@
 // Configurações padrão e utilitários compartilhados (background, popup e opções).
+import './locales/pt-BR.js';
+import './locales/en.js';
+import './locales/es.js';
+import './i18n.js';
+
+// Tradução da interface (ver src/i18n.js).
+export const { t, setLang, getLang, resolveLang, applyI18n } = globalThis.WPMLAT_I18N;
+
+export const PROJECT_URL = 'https://github.com/Matheus2212/chrome-extension-wpml-autotranslate';
+export const AUTHOR_URL = 'https://github.com/Matheus2212/';
 
 export const DEFAULT_SYSTEM_PROMPT = `You are a professional translator for a WordPress website (health / aesthetics products).
 Translate every string of the JSON array you receive from {source} to {target}.
@@ -15,6 +25,9 @@ export const DEFAULT_USER_PROMPT = `Translate these {count} strings from {source
 {json}`;
 
 export const DEFAULT_SETTINGS = {
+  // Interface
+  uiLanguage: 'auto', // auto (idioma do navegador) | pt-BR | en | es
+
   // LLM
   llmMode: 'openai', // openai | ollama | custom
   llmUrl: 'http://localhost:1234/v1/chat/completions',
@@ -83,6 +96,8 @@ export async function getSettings() {
 export function mergeSettings(saved) {
   const s = { ...DEFAULT_SETTINGS, ...(saved || {}) };
   s.languageNames = { ...DEFAULT_SETTINGS.languageNames, ...((saved && saved.languageNames) || {}) };
+  // Toda leitura das configurações acompanha o idioma escolhido para a interface.
+  setLang(s.uiLanguage);
   return s;
 }
 

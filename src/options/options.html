@@ -1,114 +1,139 @@
 <!doctype html>
-<html lang="pt-br">
+<html lang="en">
 <head>
   <meta charset="utf-8" />
-  <title>WPML Auto Translate — Configurações</title>
+  <title>WPML Auto Translate</title>
   <link rel="stylesheet" href="options.css" />
 </head>
 <body>
   <main>
-    <h1>WPML Auto Translate — Configurações</h1>
+    <header class="top">
+      <h1 data-i18n="op_title">WPML Auto Translate — Settings</h1>
+      <a href="../help/help.html" target="_blank" data-i18n="link_help">? How to install</a>
+    </header>
 
     <fieldset>
-      <legend>LLM</legend>
-      <label>Formato da API
-        <select name="llmMode">
-          <option value="openai">Compatível com OpenAI (/v1/chat/completions) — LM Studio, llama.cpp, vLLM, Ollama /v1…</option>
-          <option value="ollama">Ollama nativo (/api/chat)</option>
-          <option value="custom">Personalizado (envia {texts:[…]} e espera um array)</option>
+      <legend data-i18n="op_uiLang">Interface language</legend>
+      <label>
+        <select name="uiLanguage">
+          <option value="auto" data-i18n="op_uiAuto">Automatic (browser language)</option>
+          <option value="pt-BR">Português (Brasil)</option>
+          <option value="en">English</option>
+          <option value="es">Español</option>
         </select>
       </label>
-      <label>URL de destino <input name="llmUrl" type="url" placeholder="http://localhost:1234/v1/chat/completions" /></label>
+    </fieldset>
+
+    <fieldset>
+      <legend data-i18n="op_llm">LLM</legend>
+      <label><span data-i18n="op_apiFormat">API format</span>
+        <select name="llmMode">
+          <option value="openai" data-i18n="op_mode_openai"></option>
+          <option value="ollama" data-i18n="op_mode_ollama"></option>
+          <option value="custom" data-i18n="op_mode_custom"></option>
+        </select>
+      </label>
+      <label><span data-i18n="op_url">Endpoint URL</span> <input name="llmUrl" type="url" placeholder="http://localhost:1234/v1/chat/completions" /></label>
       <div class="grid3">
-        <label>Token <input name="llmToken" type="password" autocomplete="off" /></label>
-        <label>Header do token <input name="authHeader" placeholder="Authorization" /></label>
-        <label>Prefixo <input name="authPrefix" placeholder="Bearer " /></label>
+        <label><span data-i18n="op_token">Token</span> <input name="llmToken" type="password" autocomplete="off" /></label>
+        <label><span data-i18n="op_tokenHeader">Token header</span> <input name="authHeader" placeholder="Authorization" /></label>
+        <label><span data-i18n="op_prefix">Prefix</span> <input name="authPrefix" placeholder="Bearer " /></label>
       </div>
       <div class="grid3">
-        <label>Modelo <input name="llmModel" placeholder="ex.: qwen2.5-14b-instruct" /></label>
-        <label>Temperatura <input name="temperature" type="number" step="0.05" min="0" max="2" /></label>
-        <label>Máx. tokens (0 = padrão) <input name="maxTokens" type="number" min="0" /></label>
+        <label><span data-i18n="op_model">Model</span> <input name="llmModel" data-i18n-placeholder="op_modelPh" /></label>
+        <label><span data-i18n="op_temperature">Temperature</span> <input name="temperature" type="number" step="0.05" min="0" max="2" /></label>
+        <label><span data-i18n="op_maxTokens">Max tokens</span> <input name="maxTokens" type="number" min="0" /></label>
       </div>
       <div class="grid3">
-        <label>Lote: máx. caracteres <input name="batchMaxChars" type="number" min="200" /></label>
-        <label>Lote: máx. itens <input name="batchMaxItems" type="number" min="1" /></label>
-        <label>Timeout por chamada (s) <input name="llmTimeoutSec" type="number" min="10" /></label>
+        <label><span data-i18n="op_batchChars">Batch: max characters</span> <input name="batchMaxChars" type="number" min="200" /></label>
+        <label><span data-i18n="op_batchItems">Batch: max items</span> <input name="batchMaxItems" type="number" min="1" /></label>
+        <label><span data-i18n="op_timeout">Timeout per call (s)</span> <input name="llmTimeoutSec" type="number" min="10" /></label>
       </div>
       <div class="grid3">
-        <label>Repetições por lote <input name="llmRetries" type="number" min="0" /></label>
-        <label>Lotes em paralelo <input name="llmConcurrency" type="number" min="1" max="8" title="Só ajuda se o servidor atender requisições simultâneas (ex.: LM Studio com 'Max Concurrent Predictions' > 1). Senão, os lotes ficam na fila do servidor." /></label>
-        <label class="check"><input name="useTranslationMemory" type="checkbox" /> Memória de tradução (reaproveita textos já traduzidos)</label>
-        <label class="check"><input name="disableReasoning" type="checkbox" /> Pedir para o modelo não "pensar" (raciocínio)</label>
-        <label class="check"><input name="salvageFromReasoning" type="checkbox" /> Aproveitar traduções listadas no raciocínio quando a resposta vier vazia</label>
-        <label class="check"><input name="jsonMode" type="checkbox" /> Forçar modo JSON (json_schema / format)</label>
-        <label class="check"><input name="skipNonTranslatable" type="checkbox" /> Não enviar URLs, números, e-mails…</label>
+        <label><span data-i18n="op_retries">Retries per batch</span> <input name="llmRetries" type="number" min="0" /></label>
+        <label><span data-i18n="op_concurrency">Parallel batches</span> <input name="llmConcurrency" type="number" min="1" max="8" data-i18n-title="op_concurrencyTitle" /></label>
+        <label class="check"><input name="useTranslationMemory" type="checkbox" /> <span data-i18n="op_tm"></span></label>
+        <label class="check"><input name="disableReasoning" type="checkbox" /> <span data-i18n="op_noThink"></span></label>
+        <label class="check"><input name="salvageFromReasoning" type="checkbox" /> <span data-i18n="op_salvage"></span></label>
+        <label class="check"><input name="jsonMode" type="checkbox" /> <span data-i18n="op_json"></span></label>
+        <label class="check"><input name="skipNonTranslatable" type="checkbox" /> <span data-i18n="op_skipNonTr"></span></label>
       </div>
-      <label>Parâmetros extras da requisição (JSON, opcional) <small>mesclados no corpo enviado; ex.: {"reasoning_effort": "none"} ou {"top_p": 0.9}</small>
+      <label><span data-i18n="op_extra"></span> <small data-i18n="op_extraHint"></small>
         <textarea name="extraBody" rows="2" class="mono" placeholder='{"reasoning_effort": "none"}'></textarea>
       </label>
-      <label>Prompt de sistema <small>placeholders: {source} {target} {source_code} {target_code} {count} {json}</small>
+      <label><span data-i18n="op_systemPrompt"></span> <small data-i18n="op_placeholders"></small>
         <textarea name="systemPrompt" rows="10"></textarea>
       </label>
-      <label>Mensagem do usuário
+      <label><span data-i18n="op_userPrompt"></span>
         <textarea name="userPrompt" rows="3"></textarea>
       </label>
       <div class="buttons">
-        <button type="button" id="btnTest">Testar conexão</button>
-        <button type="button" id="btnResetPrompts">Restaurar prompts padrão</button>
-        <button type="button" id="btnClearTM">Limpar memória de tradução</button>
+        <button type="button" id="btnTest" data-i18n="op_test"></button>
+        <button type="button" id="btnResetPrompts" data-i18n="op_resetPrompts"></button>
+        <button type="button" id="btnClearTM" data-i18n="op_clearTM"></button>
         <span id="tmStats" class="hint"></span>
       </div>
       <pre id="testResult"></pre>
     </fieldset>
 
     <fieldset>
-      <legend>Idiomas</legend>
+      <legend data-i18n="op_langs"></legend>
       <div class="grid3">
-        <label>Idioma de origem padrão <input name="defaultSourceLang" placeholder="pt-br" /></label>
-        <label>Traduzir apenas para <input name="targetLangs" placeholder="en, es (vazio = todos)" /></label>
+        <label><span data-i18n="op_defaultSrc"></span> <input name="defaultSourceLang" placeholder="pt-br" /></label>
+        <label><span data-i18n="op_targets"></span> <input name="targetLangs" data-i18n-placeholder="op_targetsPh" /></label>
       </div>
-      <label>Nomes dos idiomas enviados à LLM (JSON: código → nome)
+      <label><span data-i18n="op_langNames"></span>
         <textarea name="languageNames" rows="6" class="mono"></textarea>
       </label>
     </fieldset>
 
     <fieldset>
-      <legend>O que processar</legend>
-      <label class="check"><input name="processMissing" type="checkbox" /> Traduções faltantes (ícone “+”)</label>
-      <label class="check"><input name="processInProgress" type="checkbox" /> Traduções em andamento (ícone de engrenagem)</label>
-      <label class="check"><input name="processNeedsUpdate" type="checkbox" /> Traduções desatualizadas (ícone de atualizar)</label>
-      <label class="check"><input name="onlyUnfinishedFields" type="checkbox" /> No editor, traduzir só campos ainda não marcados como concluídos</label>
-      <label class="check"><input name="autoMarkComplete" type="checkbox" /> Marcar campos e tradução como concluídos</label>
-      <label class="check"><input name="autoSave" type="checkbox" /> Salvar automaticamente (desmarcado = pausa para revisão manual a cada item)</label>
+      <legend data-i18n="op_what"></legend>
+      <label class="check"><input name="processMissing" type="checkbox" /> <span data-i18n="op_missing"></span></label>
+      <label class="check"><input name="processInProgress" type="checkbox" /> <span data-i18n="op_inProgress"></span></label>
+      <label class="check"><input name="processNeedsUpdate" type="checkbox" /> <span data-i18n="op_needsUpdate"></span></label>
+      <label class="check"><input name="onlyUnfinishedFields" type="checkbox" /> <span data-i18n="op_onlyUnfinished"></span></label>
+      <label class="check"><input name="autoMarkComplete" type="checkbox" /> <span data-i18n="op_markComplete"></span></label>
+      <label class="check"><input name="autoSave" type="checkbox" /> <span data-i18n="op_autoSave"></span></label>
     </fieldset>
 
     <fieldset>
-      <legend>Estabilidade / retomada</legend>
+      <legend data-i18n="op_stability"></legend>
       <div class="grid3">
-        <label>Pausa entre ações (ms) <input name="actionDelayMs" type="number" min="0" /></label>
-        <label>Timeout de página (s) <input name="pageTimeoutSec" type="number" min="10" /></label>
-        <label>Timeout carregar editor (s) <input name="editorLoadTimeoutSec" type="number" min="5" /></label>
-        <label>Timeout salvar (s) <input name="saveTimeoutSec" type="number" min="5" /></label>
-        <label>Falhas seguidas até pausar <input name="maxRetries" type="number" min="0" /></label>
-        <label>Tentativas por item <input name="maxAttemptsPerItem" type="number" min="1" /></label>
-        <label>Backoff inicial (s) <input name="backoffBaseSec" type="number" min="1" /></label>
-        <label>Backoff máximo (s) <input name="backoffMaxSec" type="number" min="1" /></label>
+        <label><span data-i18n="op_actionDelay"></span> <input name="actionDelayMs" type="number" min="0" /></label>
+        <label><span data-i18n="op_pageTimeout"></span> <input name="pageTimeoutSec" type="number" min="10" /></label>
+        <label><span data-i18n="op_editorTimeout"></span> <input name="editorLoadTimeoutSec" type="number" min="5" /></label>
+        <label><span data-i18n="op_saveTimeout"></span> <input name="saveTimeoutSec" type="number" min="5" /></label>
+        <label><span data-i18n="op_maxRetries"></span> <input name="maxRetries" type="number" min="0" /></label>
+        <label><span data-i18n="op_attempts"></span> <input name="maxAttemptsPerItem" type="number" min="1" /></label>
+        <label><span data-i18n="op_backoffBase"></span> <input name="backoffBaseSec" type="number" min="1" /></label>
+        <label><span data-i18n="op_backoffMax"></span> <input name="backoffMaxSec" type="number" min="1" /></label>
       </div>
     </fieldset>
 
     <fieldset>
-      <legend>Seletores do editor (avançado)</legend>
+      <legend data-i18n="op_selectors"></legend>
       <div class="grid3">
-        <label>Botão “Salvar e fechar” <input name="saveButtonSelector" class="mono" /></label>
-        <label>Botão “Salvar” (alternativo) <input name="saveFallbackSelector" class="mono" /></label>
+        <label><span data-i18n="op_saveBtn"></span> <input name="saveButtonSelector" class="mono" /></label>
+        <label><span data-i18n="op_saveFallbackBtn"></span> <input name="saveFallbackSelector" class="mono" /></label>
       </div>
     </fieldset>
 
     <div class="buttons sticky">
-      <button type="button" id="btnSave" class="primary">Salvar</button>
-      <button type="button" id="btnDefaults">Restaurar padrões</button>
+      <button type="button" id="btnSave" class="primary" data-i18n="op_save"></button>
+      <button type="button" id="btnDefaults" data-i18n="op_defaults"></button>
       <span id="saved"></span>
     </div>
+
+    <footer class="credits">
+      <p><span data-i18n="ft_developed">developed with love by</span> <a href="https://github.com/Matheus2212/" target="_blank" rel="noopener noreferrer">Matheus Felipe Marques</a></p>
+      <p>
+        <a class="gh" href="https://github.com/Matheus2212/chrome-extension-wpml-autotranslate" target="_blank" rel="noopener noreferrer" data-i18n-title="ft_project">
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+          <span>Matheus2212/chrome-extension-wpml-autotranslate</span>
+        </a>
+      </p>
+    </footer>
   </main>
   <script type="module" src="options.js"></script>
 </body>

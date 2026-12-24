@@ -1,6 +1,6 @@
 // Cliente da LLM: monta lotes, chama o endpoint, valida e devolve um array
 // com o MESMO tamanho e a MESMA ordem do array de entrada.
-import { fillTemplate } from './shared.js';
+import { fillTemplate, t as tr } from './shared.js';
 
 export class LLMError extends Error {
   constructor(message, { retryable = false, fatal = false, pauseJob = false } = {}) {
@@ -158,10 +158,10 @@ async function translateBatch(arr, opts) {
         const out = res.map((x) => (typeof x === 'string' ? x : x == null ? '' : String(x)));
         const bad = misaligned(arr, out);
         if (bad === null) return out;
-        lastErr = new LLMError(`Resposta da LLM fora de ordem ou incompleta (item ${bad + 1}).`);
+        lastErr = new LLMError(tr('llm_misaligned', { n: bad + 1 }));
         continue;
       }
-      lastErr = new LLMError(`A LLM retornou ${Array.isArray(res) ? res.length : 0} itens; esperado ${arr.length}.`);
+      lastErr = new LLMError(tr('llm_count', { got: Array.isArray(res) ? res.length : 0, want: arr.length }));
     } catch (e) {
       lastErr = e instanceof LLMError ? e : new LLMError(String(e?.message || e), { retryable: true });
       if (lastErr.fatal) throw lastErr;
@@ -288,14 +288,14 @@ function withExtra(body, st) {
     const extra = JSON.parse(st.extraBody);
     if (extra && typeof extra === 'object' && !Array.isArray(extra)) return { ...body, ...extra };
   } catch {
-    throw new LLMError('"Parâmetros extras" nas configurações não é um JSON válido.', { retryable: true, fatal: true, pauseJob: true });
+    throw new LLMError(tr('llm_extraInvalid'), { retryable: true, fatal: true, pauseJob: true });
   }
   return body;
 }
 
 async function requestOnce(arr, opts) {
   const st = opts.settings;
-  if (!st.llmUrl) throw new LLMError('URL da LLM não configurada (abra as configurações da extensão).', { fatal: true, retryable: true, pauseJob: true });
+  if (!st.llmUrl) throw new LLMError(tr('llm_noUrl'), { fatal: true, retryable: true, pauseJob: true });
 
   const headers = { 'Content-Type': 'application/json', Accept: 'application/json' };
   if (st.llmToken) headers[st.authHeader || 'Authorization'] = (st.authPrefix ?? '') + st.llmToken;
@@ -328,33 +328,24 @@ async function requestOnce(arr, opts) {
       return requestOnce(arr, opts);
     }
     if (!resp.ok) {
-      const detail = `LLM respondeu HTTP ${status}: ${text.slice(0, 300)}`;
+      const detail = tr('llm_http', { status, text: text.slice(0, 300) });
       // Erro do texto enviado (contexto estourado): dividir o lote resolve.
       const tooLong = /context|token|too long|length|n_ctx|exceed/i.test(text);
       if (status >= 500 || status === 429 || status === 408) throw new LLMError(detail, { retryable: true });
       if (status === 400 && tooLong) throw new LLMError(detail);
       // Configuração (token, URL, modelo não carregado…): não é culpa do post. Repetir ou dividir
       // só gastaria as tentativas de todos os posts da fila; pausa o processo.
-      const hint = status === 401 || status === 403
-        ? 'Verifique o token nas configurações.'
-        : status === 404
-          ? 'Verifique a URL da LLM e o nome do modelo.'
-          : 'Verifique se o modelo está carregado e as configurações da LLM.';
-      throw new LLMError(`${detail} — ${hint} Depois clique em "Retomar".`, { retryable: true, fatal: true, pauseJob: true });
+      const hint = tr(status === 401 || status === 403 ? 'llm_hintToken' : status === 404 ? 'llm_hintUrl' : 'llm_hintModel');
+      throw new LLMError(tr('llm_thenResume', { detail, hint }), { retryable: true, fatal: true, pauseJob: true });
     }
   } catch (e) {
     if (e instanceof LLMError) throw e;
     if (e?.name === 'AbortError') {
       // Repetir a mesma chamada lenta só multiplica a espera (3 × timeout): pausa logo.
       // Causa comum: modelo de raciocínio gerando milhares de tokens antes de responder.
-      throw new LLMError(
-        `A LLM não respondeu em ${timeoutMs / 1000}s. Se o modelo "pensa" antes de responder (ex.: Gemma 4, Qwen3), ` +
-          'desative o raciocínio nas configurações do modelo (no LM Studio); senão, aumente o "Timeout por chamada" ' +
-          'ou diminua o tamanho do lote nas configurações da extensão. Depois clique em "Retomar".',
-        { retryable: true, fatal: true, pauseJob: true }
-      );
+      throw new LLMError(tr('llm_timeout', { s: timeoutMs / 1000 }), { retryable: true, fatal: true, pauseJob: true });
     }
-    throw new LLMError(`Falha de conexão com a LLM (${st.llmUrl}): ${e?.message || e}`, { retryable: true });
+    throw new LLMError(tr('llm_connFail', { url: st.llmUrl, error: e?.message || e }), { retryable: true });
   } finally {
     clearTimeout(timer);
   }
@@ -373,8 +364,7 @@ async function requestOnce(arr, opts) {
     return parseTranslations(content, arr.length);
   } catch (e) {
     if (finish === 'length') {
-      throw new LLMError('A resposta da LLM foi cortada pelo limite de tokens (o texto é grande demais para uma resposta). ' +
-        'Diminua "Lote: máx. caracteres" ou aumente o contexto/"Máx. tokens" do modelo.');
+      throw new LLMError(tr('llm_truncated'));
     }
     throw e;
   }
@@ -401,15 +391,11 @@ function checkReasoningExhaustion(json, arr, st) {
         return got;
       }
     }
-    const detail = finish === 'length'
-      ? `bateu no limite de tokens${usage.total_tokens ? ` (${usage.total_tokens} no total${rTokens ? `, ${rTokens} só raciocinando` : ''})` : ''}`
-      : 'respondeu só com o raciocínio';
-    throw new LLMError(
-      `A LLM ${detail} e não devolveu a tradução. Desative o raciocínio/"thinking" do modelo ` +
-        '(no LM Studio, nas configurações do modelo) ou use um modelo sem raciocínio; aumente também o tamanho do contexto. ' +
-        'Depois clique em "Retomar".',
-      { retryable: true, fatal: true, pauseJob: true }
-    );
+    const total = usage.total_tokens
+      ? tr('llm_tokensTotal', { total: usage.total_tokens, reasoning: rTokens ? tr('llm_tokensReasoning', { n: rTokens }) : '' })
+      : '';
+    const detail = finish === 'length' ? tr('llm_hitTokenLimit') + total : tr('llm_reasoningOnly');
+    throw new LLMError(tr('llm_reasoningExhausted', { detail }), { retryable: true, fatal: true, pauseJob: true });
   }
 }
 
@@ -502,7 +488,7 @@ export function parseTranslations(content, n) {
     try {
       return pickArray(content, n);
     } catch {
-      throw new LLMError(`Resposta da LLM sem array de traduções: ${JSON.stringify(content).slice(0, 200)}`);
+      throw new LLMError(tr('llm_noArray', { s: JSON.stringify(content).slice(0, 200) }));
     }
   }
   let s = String(content ?? '');
@@ -531,7 +517,7 @@ export function parseTranslations(content, n) {
   if (r) return r;
   // Para um único item, aceita texto puro se não parecer JSON quebrado.
   if (n === 1 && s && !/^[[{]/.test(s)) return [s];
-  throw new LLMError(`Resposta da LLM não é um JSON válido: ${s.slice(0, 200)}`);
+  throw new LLMError(tr('llm_invalidJson', { s: s.slice(0, 200) }));
 }
 
 export async function testConnection(settings) {

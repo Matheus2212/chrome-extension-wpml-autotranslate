@@ -1,16 +1,27 @@
 {
   "manifest_version": 3,
-  "name": "WPML Auto Translate (LLM)",
-  "version": "1.0.0",
-  "description": "Percorre as listagens do wp-admin e cria as traduções faltantes do WPML usando o editor clássico e uma LLM (local ou remota).",
-  "permissions": ["storage", "unlimitedStorage", "tabs", "alarms", "webNavigation"],
-  "host_permissions": ["<all_urls>"],
+  "name": "__MSG_extName__",
+  "short_name": "WPML Auto Translate",
+  "version": "1.1.0",
+  "description": "__MSG_extDescription__",
+  "default_locale": "en",
+  "homepage_url": "https://github.com/Matheus2212/chrome-extension-wpml-autotranslate",
+  "permissions": [
+    "storage",
+    "unlimitedStorage",
+    "tabs",
+    "alarms",
+    "webNavigation"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
   "background": {
     "service_worker": "src/background.js",
     "type": "module"
   },
   "action": {
-    "default_title": "WPML Auto Translate",
+    "default_title": "__MSG_extName__",
     "default_popup": "src/popup/popup.html",
     "default_icon": {
       "16": "icons/icon16.png",
@@ -26,13 +37,26 @@
   },
   "content_scripts": [
     {
-      "matches": ["*://*/*wp-admin/*", "*://*/*wp-login.php*"],
-      "js": ["src/content/content.js"],
+      "matches": [
+        "*://*/*wp-admin/*",
+        "*://*/*wp-login.php*"
+      ],
+      "js": [
+        "src/locales/pt-BR.js",
+        "src/locales/en.js",
+        "src/locales/es.js",
+        "src/i18n.js",
+        "src/content/content.js"
+      ],
       "run_at": "document_idle"
     },
     {
-      "matches": ["*://*/*wp-admin/*"],
-      "js": ["src/content/bridge.js"],
+      "matches": [
+        "*://*/*wp-admin/*"
+      ],
+      "js": [
+        "src/content/bridge.js"
+      ],
       "run_at": "document_start",
       "world": "MAIN"
     }
